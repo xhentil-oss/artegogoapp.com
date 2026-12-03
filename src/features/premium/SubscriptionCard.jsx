@@ -34,6 +34,22 @@ export function SubscriptionCard() {
    */
   const stripe = subscription?.provider === "stripe";
 
+  /*
+   * ⚠️  ASKUSH NUK E FATURON KËTË ABONIM.
+   *
+   *     `provider` mbetet bosh kur aksesi është dhënë me dorë te databaza:
+   *     llogaritë e shqyrtuesve, dhuratat, rregullimet pas një ankese. Deri më
+   *     2 dhjetor 2026 kartela i trajtonte ato si abonime të zakonshme dhe
+   *     shkruante «Rinovohet pas», «Faturimi i radhës» dhe «Menaxho nga
+   *     Cilësimet → Abonimet në App Store» — të tria premtime për një faturim
+   *     që nuk ekziston.
+   *
+   *     Apple e refuzoi shqyrtimin pikërisht për këtë (2.1(b)): aplikacioni
+   *     fliste për abonime te App Store, ndërsa asnjë produkt In-App Purchase
+   *     nuk ishte dorëzuar. Shqyrtuesi e pa atë rresht te llogaria që i dhamë.
+   */
+  const paFaturim = !subscription?.provider;
+
   const anulo = async () => {
     setFaza("pune");
     setGabim(null);
@@ -113,7 +129,7 @@ export function SubscriptionCard() {
         label={
           trial
             ? "Prova mbaron pas"
-            : cancelled || promo
+            : cancelled || promo || paFaturim
               ? "Aksesi mbaron pas"
               : "Rinovohet pas"
         }
@@ -121,7 +137,7 @@ export function SubscriptionCard() {
       />
       <Line
         label={
-          cancelled || promo
+          cancelled || promo || paFaturim
             ? "Aksesi deri më"
             : trial
               ? "Faturimi i parë"
@@ -186,7 +202,8 @@ export function SubscriptionCard() {
         </button>
       )}
 
-      {!stripe && !cancelled && !promo && <ManageNotice />}
+      {/* Vetëm kur faturimin e mban vërtet një dyqan — shih `paFaturim`. */}
+      {!paFaturim && !stripe && !cancelled && !promo && <ManageNotice />}
     </section>
   );
 }
