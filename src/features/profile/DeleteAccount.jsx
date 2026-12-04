@@ -15,10 +15,16 @@ import { useSession } from "../../store/SessionContext.jsx";
  *     me llogarinë ikin me `ON DELETE CASCADE` — ndaj një prekje e vetme te
  *     telefoni nuk duhet të mjaftojë.
  *
- * ⚠️  ABONIMI TE DYQANI THUHET HAPUR. Fshirja e llogarisë NUK e ndal pagesën
- *     te App Store ose Google Play; atë e mban dyqani. Pa këtë fjali,
- *     përdoruesi fshin llogarinë dhe vazhdon të paguajë muaj me radhë — dhe
- *     me të drejtë do të mendonte se e mashtruam.
+ * ⚠️  ABONIMI THUHET HAPUR. Fshirja e llogarisë NUK e ndal faturimin; atë e
+ *     mban Stripe-i. Pa këtë fjali, përdoruesi fshin llogarinë dhe vazhdon të
+ *     paguajë muaj me radhë — dhe me të drejtë do të mendonte se e mashtruam.
+ *
+ * ⚠️  MOS E PËRMEND APP STORE-IN OSE GOOGLE PLAY-N KËTU. Faturimi nuk kalon
+ *     përmes asnjë dyqani: abonimet i mban Stripe-i, te të tria platformat.
+ *     Apple e refuzoi 1.0.6 dy herë nën 2.1(b) pikërisht sepse aplikacioni
+ *     fliste për abonime te App Store ndërsa asnjë produkt In-App Purchase
+ *     nuk ishte dërguar për shqyrtim. Kjo fjali ishte vendi i dytë — i pari
+ *     ishte `ManageNotice` te `SubscriptionCard`.
  */
 export function DeleteAccount() {
   const { deleteAccount, canAdmin } = useSession();
@@ -96,8 +102,8 @@ export function DeleteAccount() {
 
       <p style={{ margin: "0 0 14px", fontSize: 12.5, lineHeight: 1.5, color: T.sub }}>
         <strong style={{ color: T.ink }}>Abonimi nuk anulohet këtu.</strong> Nëse ke
-        paguar përmes App Store ose Google Play, ndaloje nga cilësimet e dyqanit —
-        përndryshe pagesa vazhdon edhe pa llogari.
+        një abonim aktiv, ndaloje te kartela e abonimit, te profili — përndryshe
+        pagesa vazhdon edhe pa llogari.
       </p>
 
       <label
