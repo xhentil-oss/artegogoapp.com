@@ -54,7 +54,7 @@ export function UpsellSheet() {
    *     çdo gjë që shkruhet në të, dhe njerëzit do të kërkonin kode që askush
    *     nuk i jep më. Fjalën e fundit e ka serveri — kjo vendos vetëm pamjen.
    *
-   * ⚠️  Administratorja e sheh edhe para 5 dhjetorit, që fushata të provohet
+   * ⚠️  Administratorja e sheh edhe para nisjes, që fushata të provohet
    *     para se të nisë e jo ditën kur nis. Serveri e lejon po ashtu, vetëm
    *     për `is_admin`.
    */

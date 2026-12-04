@@ -288,12 +288,17 @@ router.post("/trial", async (req, res, next) => {
  *     nuk fiton asgjë: kodi kalon ose bie këtu.
  *
  * ⚠️  Aksesi mbaron për të gjithë më 5 janar 2027, pavarësisht ditës që
- *     shlyhet kodi — "një muaj falas, 5 dhjetor – 5 janar", siç u kërkua.
+ *     shlyhet kodi — "një muaj falas, 4 dhjetor – 5 janar", siç u kërkua.
  *     Nëse ndonjëherë duhet 30 ditë nga shlyerja, ndryshon vetëm `fundi()`.
+ *
+ * ⚠️  NISJA U ZHVENDOS NGA 5 NË 4 DHJETOR, me kërkesë të klientes (4 dhjetor
+ *     2026), që të bëjë prova para se fushata të shkojë te njerëzit. Mbarimi
+ *     mbeti 5 janar — pra dhurata e parë zgjat një ditë më shumë, çmim i
+ *     pranueshëm përballë një fushate të paprovuar.
  */
 const PROMO = {
   campaign: "dhjetor2026",
-  from: new Date("2026-12-05T00:00:00+01:00"),
+  from: new Date("2026-12-04T00:00:00+01:00"),
   until: new Date("2027-01-05T23:59:59+01:00"),
 };
 
@@ -327,7 +332,7 @@ router.post("/promo", async (req, res, next) => {
   const now = new Date();
   if (!req.user?.is_admin) {
     if (now < PROMO.from) {
-      return res.status(403).json({ error: "Oferta nis më 5 dhjetor. Provo sërish atëherë." });
+      return res.status(403).json({ error: "Oferta nis më 4 dhjetor. Provo sërish atëherë." });
     }
     if (now > PROMO.until) {
       return res.status(403).json({ error: "Oferta ka mbaruar më 5 janar 2027." });

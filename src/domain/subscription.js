@@ -182,7 +182,11 @@ export function fromServer(state) {
 /* ─────────────── muaji falas i dhjetorit ─────────────── */
 
 /**
- * Fushata e vetme: 5 dhjetor 2026 – 5 janar 2027, vetëm me kod.
+ * Fushata e vetme: 4 dhjetor 2026 – 5 janar 2027, vetëm me kod.
+ *
+ * ⚠️  NISJA U ZHVENDOS NGA 5 NË 4 DHJETOR, me kërkesë të klientes (4 dhjetor
+ *     2026), që të mund të bëjë prova para se fushata të shkojë te njerëzit.
+ *     Mbarimi NUK u prek: 5 janar 2027 mbetet.
  *
  * ⚠️  KËTO DATA JANË VETËM PËR PAMJEN — vendosin nëse shfaqet kutia e kodit.
  *     Fjala e fundit është e serverit (`api/src/routes/subscription.js`), i
@@ -190,7 +194,7 @@ export function fromServer(state) {
  *
  *     Nëse ndryshojnë, duhen ndryshuar te të dy vendet.
  */
-export const PROMO_FROM = new Date("2026-12-05T00:00:00+01:00");
+export const PROMO_FROM = new Date("2026-12-04T00:00:00+01:00");
 export const PROMO_UNTIL = new Date("2027-01-05T23:59:59+01:00");
 
 /** A është kjo oferta ende e hapur? */

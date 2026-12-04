@@ -95,7 +95,7 @@ export async function startTrial(planId = "year") {
 }
 
 /**
- * Shlyen një kod të muajit falas (5 dhjetor 2026 – 5 janar 2027).
+ * Shlyen një kod të muajit falas (4 dhjetor 2026 – 5 janar 2027).
  *
  * ⚠️  Kodi NUK kontrollohet këtu, as lista e tij nuk ekziston te aplikacioni.
  *     Treqind kode të shkruara brenda paketës do të ishin treqind kode publike:
