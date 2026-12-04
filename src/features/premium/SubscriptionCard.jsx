@@ -118,9 +118,19 @@ export function SubscriptionCard() {
             {STATUS_LABEL[status]}
           </div>
           <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 12.5, marginTop: 1 }}>
-            {/* ⚠️  Te dhurata NUK shkruhet çmimi i planit. Ai numër do të
-                   premtonte një faturë që nuk vjen kurrë. */}
-            {promo ? "Dhuratë · nuk faturohesh" : `Plani ${plan.label} · ${plan.price}`}
+            {/* ⚠️  ÇMIMI SHKRUHET VETËM KUR DIKUSH E FATURON VËRTET.
+                   Te dhurata, ai numër do të premtonte një faturë që nuk vjen
+                   kurrë. Te një akses i dhënë me dorë (`paFaturim` — pa
+                   `provider`, si llogaritë e shqyrtuesve) bën dëm më të madh:
+                   shqyrtuesi i Apple-it lexoi «Plani Mujor · 24€», kërkoi
+                   produktin In-App Purchase që e shet, nuk e gjeti, dhe e
+                   refuzoi 1.0.6 nën 2.1(b) duke bashkëngjitur pikërisht këtë
+                   kartelë. */}
+            {promo
+              ? "Dhuratë · nuk faturohesh"
+              : paFaturim
+                ? "Akses i dhënë · nuk faturohesh"
+                : `Plani ${plan.label} · ${plan.price}`}
           </div>
         </div>
       </header>
