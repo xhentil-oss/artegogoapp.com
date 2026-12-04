@@ -93,6 +93,23 @@ export function dailyNotifications(reminders = {}, day = 1, key = dayKey()) {
 export function trialEndingNotification(subscription) {
   if (!subscription || subscription.cancelled) return null;
 
+  /*
+   * ⚠️  VETËM NJË PROVË E VËRTETË E MERITON KËTË NJOFTIM.
+   *
+   *     Teksti premton një faturë: "Nesër nis abonimi". Më parë këtu
+   *     llogaritej vetëm `trialEndsAt`, i cili rrjedh gjithmonë nga
+   *     `startedAt + TRIAL_DAYS` — pra ekziston edhe për dikë që nuk ka
+   *     provë fare. Pasoja u pa më 4 dhjetor 2026: një llogari me muajin
+   *     falas të dhjetorit shihte te njoftimet "Prova falas po mbaron —
+   *     nesër nis abonimi", planifikuar për 6 dhjetor. Dhurata nuk
+   *     faturohet kurrë; njoftimi ishte thjesht i rremë.
+   *
+   *     Serveri e di ç'është ky abonim. Nëse thotë diçka tjetër nga
+   *     "trial" — `promo`, `active`, `cancelled`, `expired` — nuk ka
+   *     faturë që nis nesër, dhe njoftimi nuk ka pse të ekzistojë.
+   */
+  if (subscription.serverStatus && subscription.serverStatus !== "trial") return null;
+
   const trialEnds = new Date(subscription.trialEndsAt);
   const dueOn = new Date(trialEnds.getTime() - 86400000);
   if (effectiveNow(subscription) > trialEnds) return null;
