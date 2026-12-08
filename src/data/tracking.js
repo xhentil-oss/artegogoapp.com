@@ -21,12 +21,28 @@ export const MOODS = [
 ];
 
 /** Etiketat emocionale që zgjidhen pas një seance. */
+/**
+ * ⚠️  `value` E LIDH ME GRAFIKUN E PROFILIT.
+ *
+ *     Deri më 8 dhjetor 2026 këto etiketa shkonin vetëm si tekst mbi seancën
+ *     e fundit, dhe grafiku i gjendjes te Profili mbetej bosh nëse njeriu nuk
+ *     shtypte edhe një herë emoji-n atje. Pra e njëjta pyetje bëhej dy herë.
+ *
+ *     Tani secila etiketë mbart vlerën e vet te shkalla 1–5 e `MOODS`, që
+ *     zgjedhja pas seancës të mbushë vetë ditën te grafiku. Të katra janë
+ *     gjendje të mira — askush nuk del nga një meditim "i/e trishtuar" —
+ *     ndaj asnjëra nuk zbret nën 4.
+ */
 export const SESSION_MOODS = [
-  { emoji: "😌", label: "i/e qetë" },
-  { emoji: "💗", label: "i/e plotë" },
-  { emoji: "🌊", label: "i/e lehtësuar" },
-  { emoji: "✨", label: "i/e lumtur" },
+  { emoji: "😌", label: "i/e qetë",      value: 4 },
+  { emoji: "💗", label: "i/e plotë",     value: 5 },
+  { emoji: "🌊", label: "i/e lehtësuar", value: 4 },
+  { emoji: "✨", label: "i/e lumtur",    value: 5 },
 ];
+
+/** Vlera 1–5 e një etikete seance, ose `null` nëse etiketa nuk njihet. */
+export const sessionMoodValue = (label) =>
+  SESSION_MOODS.find((m) => m.label === label)?.value ?? null;
 
 /** Periudhat e grafikëve. */
 export const PERIODS = [

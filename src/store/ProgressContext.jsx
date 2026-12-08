@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from "react";
-import { HABITS } from "../data/tracking.js";
+import { HABITS, sessionMoodValue } from "../data/tracking.js";
 import { storage, STORAGE_KEYS } from "../services/storage.js";
 import { usePersistentMap } from "../hooks/usePersistentMap.js";
 import { dayKey } from "../lib/time.js";
@@ -73,7 +73,21 @@ export function ProgressProvider({ children }) {
     [sessions, today]
   );
 
-  /** Shënon etiketën emocionale mbi seancën e fundit të ditës. */
+  /**
+   * Shënon etiketën emocionale mbi seancën e fundit të ditës.
+   *
+   * ⚠️  SHKRUAN EDHE GJENDJEN E DITËS, QË PROFILI TA TREGOJË.
+   *
+   *     Më parë etiketa rrinte vetëm mbi seancën, dhe grafiku i gjendjes te
+   *     Profili mbetej bosh derisa njeriu të shtypte edhe një herë një emoji
+   *     atje. Pra "Si u ndjeve?" pyetej dy herë për të njëjtën ditë.
+   *
+   * ⚠️  NUK E MBISHKRUAN NJË ZGJEDHJE TË BËRË ME DORË.
+   *
+   *     Vlera këtu del nga një përkthim i përafërt i etiketës te shkalla 1–5.
+   *     Nëse njeriu e ka zgjedhur vetë gjendjen e sotme te Profili, ajo është
+   *     më e saktë se përkthimi ynë, ndaj mbetet ashtu siç e la.
+   */
   const tagLastSession = useCallback(
     (mood) => {
       if (!mood) return;
@@ -85,8 +99,12 @@ export function ProgressProvider({ children }) {
         );
         return { ...prev, [today]: updated };
       });
+
+      const vlera = sessionMoodValue(mood);
+      if (vlera == null) return;
+      moods.update((prev) => (prev[today] == null ? { ...prev, [today]: vlera } : prev));
     },
-    [sessions, today]
+    [sessions, moods, today]
   );
 
   /*
