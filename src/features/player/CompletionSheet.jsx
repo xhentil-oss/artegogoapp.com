@@ -177,7 +177,7 @@ export function CompletionSheet({ sequence }) {
                   transform: selected ? "scale(1.05)" : "scale(1)",
                 }}
               >
-                <span style={{ fontSize: 24 }}>{option.emoji}</span>
+                <span style={{ fontSize: 24 }}>{option.e}</span>
                 <span style={{ color: "#fff", fontSize: 11 }}>{option.label}</span>
               </button>
             );

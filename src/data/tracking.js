@@ -11,38 +11,48 @@ export const HABITS = [
   { id: "gratitude", label: "Mirënjohje",  emoji: "🙏" },
 ];
 
-/** Skala e gjendjes, 5 (shumë mirë) → 1 (keq). */
-export const MOODS = [
-  { v: 5, e: "😁", c: "#2BB673" },
-  { v: 4, e: "🙂", c: "#7BC97B" },
-  { v: 3, e: "😐", c: "#E6C26B" },
-  { v: 2, e: "😔", c: "#E89B7B" },
-  { v: 1, e: "😢", c: "#E0657E" },
-];
-
-/** Etiketat emocionale që zgjidhen pas një seance. */
 /**
- * ⚠️  `value` E LIDH ME GRAFIKUN E PROFILIT.
+ * FJALORI I VETËM I GJENDJES.
  *
- *     Deri më 8 dhjetor 2026 këto etiketa shkonin vetëm si tekst mbi seancën
- *     e fundit, dhe grafiku i gjendjes te Profili mbetej bosh nëse njeriu nuk
- *     shtypte edhe një herë emoji-n atje. Pra e njëjta pyetje bëhej dy herë.
+ * Të njëjtat katër etiketa dalin pas seancës dhe te Profili. Deri më 8
+ * dhjetor 2026 ishin dy grupe të ndryshme: ekrani i fundit kishte katër
+ * etiketa me emra, Profili kishte pesë fytyra pa emra, dhe të dyja shkruanin
+ * te vende të ndryshme. Kështu e njëjta pyetje bëhej dy herë dhe përgjigja e
+ * parë nuk dukej askund. Klientja kërkoi më 8 dhjetor 2026 që te Profili të
+ * dalin po këta emra.
  *
- *     Tani secila etiketë mbart vlerën e vet te shkalla 1–5 e `MOODS`, që
- *     zgjedhja pas seancës të mbushë vetë ditën te grafiku. Të katra janë
- *     gjendje të mira — askush nuk del nga një meditim "i/e trishtuar" —
- *     ndaj asnjëra nuk zbret nën 4.
+ * ⚠️  `v` DUHET TË MBETET I NDRYSHËM PËR SECILIN.
+ *
+ *     Zgjedhja te Profili njihet me `moodToday === mood.v`. Po t'i jepnim
+ *     "i/e qetë" dhe "i/e lehtësuar" të njëjtën vlerë, shtypja e njërës do
+ *     të ndriçonte të dyja njëherësh.
+ *
+ * ⚠️  SHKALLA MBETET 1–5, EDHE PSE VLERA 1 NUK PËRDORET MË.
+ *
+ *     Grafiku te `DotChart` e vendos pikën me `(value - 1) / 4`, pra pret
+ *     tavanin 5. Katër gjendjet zënë 2–5 që dallimi mes tyre të duket te
+ *     kurba; po t'i shtrydhnim të katra lart, grafiku do të ishte një vijë e
+ *     drejtë. Të dhënat e vjetra me vlerën 1 vizatohen ende saktë.
+ *
+ * Radha këtu është radha në ekran, te të dy vendet: nga më e qeta te më e
+ * ngritura.
  */
 export const SESSION_MOODS = [
-  { emoji: "😌", label: "i/e qetë",      value: 4 },
-  { emoji: "💗", label: "i/e plotë",     value: 5 },
-  { emoji: "🌊", label: "i/e lehtësuar", value: 4 },
-  { emoji: "✨", label: "i/e lumtur",    value: 5 },
+  { v: 2, e: "😌", c: "#7BC97B", label: "i/e qetë" },
+  { v: 3, e: "🌊", c: "#5BA8D0", label: "i/e lehtësuar" },
+  { v: 4, e: "💗", c: "#E0657E", label: "i/e plotë" },
+  { v: 5, e: "✨", c: "#E0A93C", label: "i/e lumtur" },
 ];
 
-/** Vlera 1–5 e një etikete seance, ose `null` nëse etiketa nuk njihet. */
+/**
+ * Alias historik: Profili e njeh shkallën si `MOODS`.
+ * I njëjti varg, që të mos ndahen kurrë më në dy fjalorë.
+ */
+export const MOODS = SESSION_MOODS;
+
+/** Vlera 1–5 e një etikete, ose `null` nëse etiketa nuk njihet. */
 export const sessionMoodValue = (label) =>
-  SESSION_MOODS.find((m) => m.label === label)?.value ?? null;
+  SESSION_MOODS.find((m) => m.label === label)?.v ?? null;
 
 /** Periudhat e grafikëve. */
 export const PERIODS = [

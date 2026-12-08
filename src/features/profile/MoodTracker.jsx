@@ -32,15 +32,40 @@ export function MoodTracker() {
                 background: selected ? `${mood.c}22` : T.bg,
                 border: `2px solid ${selected ? mood.c : T.line}`,
                 borderRadius: 16,
-                padding: "12px 4px",
+                padding: "12px 4px 10px",
                 cursor: "pointer",
                 transition: "background .2s, border-color .2s",
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: 5,
               }}
             >
               {/* Pa zbehje: fytyrat rrinë me ngjyrat e veta edhe pa u zgjedhur,
                   dhe zgjedhja shihet nga kufiri e sfondi, jo nga zbehja e
                   tjetrave. */}
-              <span style={{ fontSize: 28 }}>{mood.e}</span>
+              <span style={{ fontSize: 26 }}>{mood.e}</span>
+              {/*
+                ⚠️  EMRI RRI NËN FYTYRË, I PLOTË.
+
+                    Më parë këtu kishte vetëm emoji-n, dhe njeriu duhej ta
+                    merrte me mend se ç'do të thoshte secila. Klientja e
+                    kërkoi emrin më 8 dhjetor 2026. "i/e lehtësuar" është më i
+                    gjati; `hyphens` dhe `lineHeight` e mbajnë brenda kutisë
+                    edhe te ekranet e ngushta, pa e prerë fjalën.
+              */}
+              <span
+                style={{
+                  color: selected ? T.ink : T.sub,
+                  fontSize: 10.5,
+                  fontWeight: selected ? 700 : 600,
+                  lineHeight: 1.25,
+                  textAlign: "center",
+                  hyphens: "auto",
+                }}
+              >
+                {mood.label}
+              </span>
             </button>
           );
         })}
