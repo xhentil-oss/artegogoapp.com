@@ -20,7 +20,7 @@ const CONFETTI_COUNT = 14;
 /** Ekrani i përmbylljes: statistika, zgjedhje gjendjeje, konfeti. */
 export function CompletionSheet({ sequence }) {
   const { name } = useSession();
-  const { dismissCompletion } = usePlayer();
+  const { dismissCompletion, completedSource } = usePlayer();
   /* Seanca regjistrohet te `complete()` përpara se kjo fletë të dalë, ndaj
      streak-u këtu e përfshin edhe ditën e sotme. */
   const { streak } = useProgress();
@@ -132,12 +132,26 @@ export function CompletionSheet({ sequence }) {
         </div>
 
         {/*
-          ⚠️  Shfaqet pas ÇDO seance, jo vetëm pas atyre të ndërtuara te "Krijo".
-              Më parë kushti ishte `completedSource === "builder"`, ndaj pas një
-              meditimi të bibliotekës kutia nuk dilte fare dhe nuk kishte rrugë
-              ta mbaje atë dëgjim me një emër tëndin.
+          ⚠️  DY KUSHTE, DHE SECILI HEQ NJË RAST KU KUTIA S'KA KUPTIM.
+
+              · `builder`        — seanca u ndërtua te "Krijo", jo u zgjodh nga
+                                   katalogu. Një meditim i bibliotekës e ka
+                                   emrin e vet; t'i kërkosh njeriut një emër të
+                                   dytë për të njëjtën gjë është punë pa lidhje.
+              · `length > 1`     — edhe te Ndërtuesi, një hap i vetëm mbetet ai
+                                   meditim me atë emër. Emri i ri ka kuptim
+                                   vetëm kur dy a tre meditime bëhen një seancë
+                                   që nuk ekzistonte më parë.
+
+          ⚠️  KY KUSHT U HOQ NJË HERË DHE U KTHYE. Arsyeja e heqjes ishte se
+              "pas një meditimi të bibliotekës kutia nuk dilte fare". Ajo ishte
+              sjellja e duhur, jo gabim: klientja e kërkoi kthimin më 8 dhjetor
+              2026, pikërisht sepse kutia po dilte pas çdo dëgjimi të vetëm.
+              Mos e hiq sërish pa e pyetur atë.
         */}
-        <SaveSessionBox onSave={(sessionName) => saveSession(sessionName, sequence)} />
+        {completedSource === "builder" && sequence.length > 1 && (
+          <SaveSessionBox onSave={(sessionName) => saveSession(sessionName, sequence)} />
+        )}
 
         <div style={{ color: onDark.primary, fontSize: 15, fontWeight: 600, marginBottom: 14 }}>Si u ndjeve?</div>
         <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 30, flexWrap: "wrap" }}>
