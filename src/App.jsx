@@ -34,6 +34,7 @@ import { SavedPostsSheet } from "./features/community/SavedPostsSheet.jsx";
 import { PrivacySheet } from "./features/profile/PrivacySheet.jsx";
 import { useAdminVersion } from "./hooks/useAdmin.js";
 import { useCatalogVersion } from "./hooks/useCatalog.js";
+import { useBackButton } from "./hooks/useBackButton.js";
 import { CatalogNotice } from "./components/CatalogNotice.jsx";
 
 /**
@@ -62,6 +63,12 @@ function Root() {
    * pema duhet ripërpunuar, përndryshe ekranet mbeten me përmbajtjen lokale.
    */
   useCatalogVersion();
+  /*
+   * Shigjeta e Android-it. Rri te rrënja sepse duhet të dëgjojë pavarësisht
+   * se cili ekran është i hapur — dhe sepse vetëm këtu, brenda të gjithë
+   * provider-ave, dihet e tërë pirgu i shtresave.
+   */
+  useBackButton();
 
   /* derisa të lexohet ruajtja nuk dimë nëse duhet onboarding-u — një pamje
      bosh e shkurtër është më e mirë se një pulsim i ekranit të gabuar */
