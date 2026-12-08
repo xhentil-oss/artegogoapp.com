@@ -82,11 +82,20 @@ export function ProgressProvider({ children }) {
    *     Profili mbetej bosh derisa njeriu të shtypte edhe një herë një emoji
    *     atje. Pra "Si u ndjeve?" pyetej dy herë për të njëjtën ditë.
    *
-   * ⚠️  NUK E MBISHKRUAN NJË ZGJEDHJE TË BËRË ME DORË.
+   * ⚠️  E FUNDIT FITON, EDHE NËSE DITA KISHTE TASHMË NJË GJENDJE.
    *
-   *     Vlera këtu del nga një përkthim i përafërt i etiketës te shkalla 1–5.
-   *     Nëse njeriu e ka zgjedhur vetë gjendjen e sotme te Profili, ajo është
-   *     më e saktë se përkthimi ynë, ndaj mbetet ashtu siç e la.
+   *     Për një ditë rri një kod i vetëm, dhe ai duhet të jetë ai që njeriu
+   *     zgjodhi i fundit. Këtu qëndroi për një ditë e kundërta — zgjedhja e
+   *     parë mbahej — me arsyetimin se vlera jonë ishte një përkthim i
+   *     përafërt i etiketës, ndërsa emoji-ja e Profilit ishte e saktë.
+   *
+   *     Ai arsyetim vdiq bashkë me përkthimin: më 8 dhjetor 2026 të dy
+   *     ekranet u bënë i njëjti fjalor, `SESSION_MOODS`. Nuk ka më çfarë të
+   *     përafrohet, ndaj nuk ka më pse të mbrohet zgjedhja e parë.
+   *
+   *     Pasoja e rregullit të vjetër u pa menjëherë: klientja shtypi "i/e
+   *     plotë" pas një meditimi dhe Profili vazhdoi të tregonte "i/e
+   *     lehtësuar" nga më parë, pa asnjë shenjë pse.
    */
   const tagLastSession = useCallback(
     (mood) => {
@@ -102,7 +111,7 @@ export function ProgressProvider({ children }) {
 
       const vlera = sessionMoodValue(mood);
       if (vlera == null) return;
-      moods.update((prev) => (prev[today] == null ? { ...prev, [today]: vlera } : prev));
+      moods.update((prev) => ({ ...prev, [today]: vlera }));
     },
     [sessions, moods, today]
   );
