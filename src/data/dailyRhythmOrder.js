@@ -6,10 +6,14 @@
  * parë të secilës listë, dita 2 të dytin, e kështu me radhë; kur një listë
  * mbaron, nis nga kreu.
  *
- * ⚠️  LISTAT KANË GJATËSI TË NDRYSHME (12 · 11 · 12), ME QËLLIM. Secila ecën
+ * ⚠️  LISTAT KANË GJATËSI TË NDRYSHME (12 · 11 · 13), ME QËLLIM. Secila ecën
  *     më vete, ndaj çiftëzimi mëngjes–drekë–darkë ndryshon nga java në javë
- *     dhe i njëjti trio nuk përsëritet para ditës 1 584. Po t'i barazonim,
+ *     dhe i njëjti trio nuk përsëritet para ditës 1 716. Po t'i barazonim,
  *     do të hiqnim një praktikë nga dreka vetëm për simetri.
+ *
+ *     Darka u bë 13 më 9 dhjetor 2026, kur u shtua "Pulso në bollëk". Numri
+ *     13 e zgjat edhe ciklin: 12 dhe 12 kishin pjesëtues të përbashkët, 13
+ *     nuk ka asnjë me to — prandaj trioja tani ndërrohet 1 716 ditë rresht.
  *
  * ⚠️  `id` ËSHTË ÇELËSI, TITULLI ËSHTË RRJETA. Identifikuesit vijnë nga
  *     databaza dhe nuk ndryshojnë kur një titull redaktohet te paneli. Por
@@ -55,7 +59,7 @@ export const RHYTHM_ORDER = {
     { id: "5ecc1a59-a510-11f1-b99e-107c614af9b1", title: "Rikthe koherencën e zemrës me frymëmarrje 5x5" },
   ],
 
-  /* ---------- DARKË · 12 praktika ---------- */
+  /* ---------- DARKË · 13 praktika ---------- */
   evening: [
     { id: "5ecde7a2-a510-11f1-b99e-107c614af9b1", title: "Rikthe energjinë" },  // dita 1
     { id: "5ec896d7-a510-11f1-b99e-107c614af9b1", title: "Liro stresin" },
@@ -69,6 +73,11 @@ export const RHYTHM_ORDER = {
     { id: "73b9e100-ab5c-11f1-97ee-107c614af9b1", title: "Meditim për të rritur ndërgjegjen" },
     { id: "73b9de8a-ab5c-11f1-97ee-107c614af9b1", title: "Meditim për të lexuar librin e jetës" },
     { id: "5ec8a03b-a510-11f1-b99e-107c614af9b1", title: "Fli shpejt" },
+    /* Shtuar më 9 dhjetor 2026 — shih `mysql/125_pulso_ne_bollek.sql`. Ky
+       identifikues shkruhet me dorë te SQL-ja, pikërisht që të dy anët ta
+       njohin të njëjtin rresht; serveri e mban te `notification_pools`
+       me `position = 13`. */
+    { id: "361914df-d8ea-4f94-87d9-f53bb7ab618d", title: "Pulso në bollëk" },
   ],
 
 };
