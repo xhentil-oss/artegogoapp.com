@@ -178,10 +178,14 @@ const PA_ZE_UDHEHEQES = new Set(["t_songs", "t_music"]);
  *     tre hapat e ditës hapnin tone demo mbi një kartë bosh, ndërsa katalogu
  *     ishte plot. Kërkesë e klientes, 18 nëntor 2026.
  *
- * ⚠️  NDRYSHON ME DITËN, me qëllim. Një "ritëm ditor" që jep të njëjtat tre
- *     meditime për 365 ditë nuk është ritëm, është listë. Dita e ciklit
- *     (`rhythmDay`) e zhvendos zgjedhjen me një hap — pra radha përsëritet
- *     vetëm kur të mbarojnë të gjitha meditimet e atij qëllimi.
+ * ⚠️  NDRYSHON ME DATËN, me qëllim. Një "ritëm ditor" që jep të njëjtat tre
+ *     meditime për 365 ditë nuk është ritëm, është listë. Dita e rrotullimit
+ *     (`domain/rhythm.js` → `rotationDay`) e zhvendos zgjedhjen me një hap në
+ *     ditë — pra radha përsëritet vetëm kur të mbarojë e gjithë lista.
+ *
+ *     Thirret me DATËN, jo me ditët e praktikuara (10 dhjetor 2026). Me të
+ *     dytat, kush nuk i hapte meditimet sot i gjente po ato nesër: ritmi
+ *     ngrinte pikërisht te ata që e kishin humbur.
  *
  * ⚠️  PA KËNGË DHE PA MUZIKË. Nga 69 zërat e katalogut, 32 janë `t_songs`
  *     (Këngë motivuese) dhe `t_music` (Muzikë meditimi) — pjesë dëgjimi, jo

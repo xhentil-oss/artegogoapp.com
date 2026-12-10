@@ -73,3 +73,32 @@ export function practiceDays(habitsData = {}) {
  */
 export const dayNumber = (habitsData, todayKey) =>
   practiceDays(habitsData).filter((day) => day !== todayKey).length + 1;
+
+/**
+ * Dita e rrotullimit — cili zë i listës shfaqet sot.
+ *
+ * ⚠️  KALENDARI, JO PRAKTIKA (kërkesë e klientes, 10 dhjetor 2026).
+ *
+ *     Deri tani tre meditimet zgjidheshin me `dayNumber()`, pra me ditët e
+ *     praktikuara. Pasoja ishte se kush nuk i hapte sot, i gjente po ato
+ *     nesër, dhe pasnesër, derisa t'i kryente — "ritmi ditor" rrinte i
+ *     ngrirë pikërisht te ata që e kishin humbur ritmin. Tani lista ecën me
+ *     datën: çdo ditë tre meditime të reja, pavarësisht se ç'u krye dje.
+ *
+ *     `dayNumber()` NUK u hoq — ajo mbetet numri te unaza ("dita 15"), sepse
+ *     ai mat udhëtimin e njeriut. Dy gjëra të ndryshme, dy numra të ndryshëm.
+ *
+ * ⚠️  E NJËJTA FORMULË SI TE SERVERI (`api/src/routes/notifications.js` →
+ *     `rotationDay`). Nëse njëra anë ndryshon pa tjetrën, njoftimi i mëngjesit
+ *     do të premtojë një meditim dhe kartela do të hapë një tjetër — defekt
+ *     që ka ndodhur tashmë një herë, më 20 nëntor 2026.
+ *
+ *     Numërohen ditët nga 1970-01-01, mbi datën LOKALE. `Date.UTC` mbi pjesët
+ *     e saj, jo `Date.parse` mbi vetë objektin: kështu ora e ditës dhe zona
+ *     kohore nuk hyjnë fare në llogari, dhe rezultati ndërron saktësisht në
+ *     mesnatë.
+ */
+export const rotationDay = (date = new Date()) =>
+  Math.floor(
+    Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
+  ) + 1;

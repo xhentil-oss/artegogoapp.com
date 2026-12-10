@@ -48,12 +48,14 @@ const HAPI_I_RITMIT = { morning: "morning", noon: "midday", evening: "evening" }
  *     njoftimi i mëngjesit premtonte një meditim dhe kartela e ritmit hapte
  *     një tjetër — dy premtime të ndryshme për të njëjtin çast të ditës.
  *
- * ⚠️  DITA ËSHTË AJO E RITMIT, JO E KALENDARIT. `rhythmDay` numëron ditët
- *     që kjo llogari ka praktikuar; pa të, njoftimi do të ecte me datën dhe
- *     do të dilte nga hapi me kartelën sapo të kapërcehej një ditë.
+ * ⚠️  DITA ËSHTË AJO E KALENDARIT (ndryshuar më 10 dhjetor 2026). Më parë
+ *     numëroheshin ditët e praktikuara, dhe kush nuk i hapte meditimet sot i
+ *     gjente po ato nesër. Thirrësit japin `rotationDay()` nga
+ *     `domain/rhythm.js` — po ta jepte njëri ditën e praktikës dhe tjetri
+ *     datën, njoftimi dhe kartela do të ndaheshin sërish.
  *
  * @param {object} reminders gjendja nga onboarding-u: { morning: {enabled, time} … }
- * @param {number} day dita e ritmit, duke nisur nga 1
+ * @param {number} day dita e rrotullimit, nga `domain/rhythm.js` → `rotationDay`
  * @param {string} key çelësi i ditës — vetëm për rrugën rezervë
  * @returns {{ slotId, label, time, enabled, meditation, title, body }[]}
  */

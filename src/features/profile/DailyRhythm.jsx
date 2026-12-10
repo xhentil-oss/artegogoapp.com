@@ -4,6 +4,7 @@ import { circle } from "../../theme/styles.js";
 import { hourLabel } from "../../lib/format.js";
 import { DAILY_RHYTHM_STEPS } from "../../data/greetings.js";
 import { intentMeta } from "../../domain/intent.js";
+import { rotationDay } from "../../domain/rhythm.js";
 import { rhythmPick } from "../../services/contentRepository.js";
 import { usePlayback } from "../../hooks/usePlayback.js";
 import { useProgress } from "../../store/ProgressContext.jsx";
@@ -28,6 +29,19 @@ export function DailyRhythm() {
 
   const hour = new Date().getHours();
   const percent = (rhythmCount / DAILY_RHYTHM_STEPS.length) * 100;
+
+  /*
+   * ⚠️  DY NUMRA, DY KUPTIME.
+   *
+   *     `rhythmDay` është ai i unazës ("dita 15"): ditët që ti ke praktikuar,
+   *     dhe rri në vend kur kapërcen një ditë — sepse mat udhëtimin tënd.
+   *
+   *     `rotationDay()` zgjedh se CILAT tre meditime shfaqen sot, dhe ecën me
+   *     kalendarin. Po ta kishin të njëjtin burim, kush nuk i hapte sot do t'i
+   *     gjente po ato nesër e pasnesër, derisa t'i kryente. Kërkesë e
+   *     klientes, 10 dhjetor 2026.
+   */
+  const dita = rotationDay();
 
   /**
    * Hapi shënohet i kryer VETËM kur dëgjimi mbaron.
@@ -89,7 +103,7 @@ export function DailyRhythm() {
       <div style={{ display: "flex", flexDirection: "column", gap: 12, position: "relative" }}>
         {DAILY_RHYTHM_STEPS.map((step) => {
           /* Meditimi i vërtetë i këtij hapi, për këtë ditë të ciklit. */
-          const item = rhythmPick(step, rhythmDay);
+          const item = rhythmPick(step, dita);
 
           return (
             <StepRow

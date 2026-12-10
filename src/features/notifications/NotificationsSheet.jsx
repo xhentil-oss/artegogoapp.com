@@ -17,7 +17,7 @@ import { formatDate } from "../../domain/subscription.js";
 import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useSession } from "../../store/SessionContext.jsx";
 import { usePlayback } from "../../hooks/usePlayback.js";
-import { useProgress } from "../../store/ProgressContext.jsx";
+import { rotationDay } from "../../domain/rhythm.js";
 import * as push from "../../services/push.js";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
 
@@ -36,12 +36,12 @@ export function NotificationsSheet() {
   const { closeNotifications } = useNavigation();
   const { reminders, updateReminders, subscription } = useSession();
   const { playItems } = usePlayback();
-  const { rhythmDay } = useProgress();
   useBodyScrollLock();
 
-  /* Dita e ritmit, që njoftimi dhe kartela e ritmit të tregojnë të njëjtin
-     meditim për të njëjtin çast. */
-  const items = dailyNotifications(reminders, rhythmDay);
+  /* E njëjta ditë rrotullimi si te kartela e ritmit, që njoftimi dhe kartela
+     të tregojnë të njëjtin meditim për të njëjtin çast. Kalendari, jo ditët e
+     praktikuara — shih `domain/rhythm.js` → `rotationDay`. */
+  const items = dailyNotifications(reminders, rotationDay());
   const trial = trialEndingNotification(subscription);
 
   const toggle = (slotId) =>

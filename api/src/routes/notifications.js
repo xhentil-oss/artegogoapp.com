@@ -29,27 +29,28 @@ const FUSHAT_E_MEDITIMIT = `m.id, m.title, m.subgroup, m.duration_sec, m.is_prem
             c.slug AS category_slug, c.name AS category_name`;
 
 /**
- * Dita e ritmit të kësaj llogarie.
+ * Dita e rrotullimit — cili zë i listës i takon kësaj date.
  *
- * ⚠️  NUK ËSHTË DATA E KALENDARIT, dhe pikërisht kjo e mban njoftimin në hap
- *     me ekranin. Ritmi ditor numëron ditët që njeriu KA PRAKTIKUAR; dikush
- *     që kapërcen një javë e rimerr rrugën aty ku e la. Po ta zgjidhnim
- *     njoftimin sipas datës, i njëjti çast do të premtonte një meditim dhe
- *     kartela do të hapte një tjetër.
+ * ⚠️  KALENDARI, JO DITËT E PRAKTIKUARA (kërkesë e klientes, 10 dhjetor 2026).
  *
- * ⚠️  SOTMJA PËRJASHTOHET, si te `domain/rhythm.js`. Përndryshe numri do të
- *     kërcente mes njoftimit të mëngjesit dhe atij të darkës, sapo të kryhej
- *     hapi i parë — dhe dy njoftimet e së njëjtës ditë do të vinin nga dy
- *     ditë të ndryshme të listës.
+ *     Deri më sot numëroheshin ditët me të paktën një hap të kryer. Pasoja
+ *     ishte se kush nuk i hapte meditimet sot, merrte po ato nesër dhe
+ *     pasnesër: ritmi rrinte i ngrirë pikërisht te ata që e kishin humbur.
+ *     Tani lista ecën me datën, dhe tre meditimet ndërrohen çdo mëngjes
+ *     pavarësisht se ç'u krye dje.
+ *
+ * ⚠️  E NJËJTA FORMULË SI TE KLIENTI (`src/domain/rhythm.js` → `rotationDay`).
+ *     Të dy anët duhet të japin të njëjtin numër për të njëjtën datë, ose
+ *     njoftimi i mëngjesit premton një meditim dhe kartela hap një tjetër —
+ *     defekt që ka ndodhur tashmë një herë, më 20 nëntor 2026.
+ *
+ *     Ditët nga 1970-01-01, mbi datën LOKALE të përdoruesit (`localToday`).
+ *     Pa pyetje te databaza: data mjafton, dhe një `SELECT` më pak për çdo
+ *     njoftim do të thotë një gjë më pak që dështon te cron-i i mëngjesit.
  */
-async function rhythmDay(userId, localDate) {
-  const row = await one(
-    `SELECT COUNT(DISTINCT \`date\`) AS ditet
-       FROM habits
-      WHERE user_id = ? AND habit_type LIKE 'ritual:%' AND \`date\` <> ?`,
-    [userId, localDate]
-  );
-  return Number(row?.ditet ?? 0) + 1;
+function rotationDay(localDate) {
+  const [y, m, d] = String(localDate).slice(0, 10).split("-").map(Number);
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000) + 1;
 }
 
 /**
@@ -82,7 +83,7 @@ async function pickForSlot(userId, slot, localDate) {
   );
 
   if (lista.length > 0) {
-    const dita = await rhythmDay(userId, localDate);
+    const dita = rotationDay(localDate);
     /* `% length` dy herë: një numër i papritur negativ do të jepte indeks
        jashtë listës. */
     const i = (((dita - 1) % lista.length) + lista.length) % lista.length;
