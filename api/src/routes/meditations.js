@@ -20,21 +20,35 @@ const { requireAuth, requireAdmin } = require("../auth");
  *     një meditim i botuar" — dhe ai i dyti do të harrohej kur ndryshonte i
  *     pari (shih `is_block = 0` dhe `published_at IS NOT NULL`).
  *
- * ⚠️  AUDIO NUK SHKON TE `MEDIA_DIR`.
+ * ⚠️  SKEDARET SHKOJNE ATY KU RRINE TE TJERET, jo te nje dosje e re.
  *
- *     Dosja e medias rri nën `public_html` dhe Apache-ja i shërben skedarët e
- *     saj kujtdo që di adresën — e saktë për kopertinat e postimeve, e gabuar
- *     për produktin vetë. Meditimet shkojnë te `AUDIO_DIR`, jashtë
- *     `public_html`, ku arrihen vetëm përmes `audio/audio.php` pasi
- *     verifikohet nënshkrimi dhe abonimi. Kjo është e njëjta portë nga e cila
- *     kalojnë të 244-ta ekzistuese.
+ *     Audioja te `meditime/<praktika>/`, kopertina te `kopertina/` — pra
+ *     pikerisht ku i la importi fillestar dhe ku i pret `AUDIO_BASE_URL`.
+ *     Kerkese e klientes (10 dhjetor 2026), dhe e vetmja forme qe punon:
+ *     rruga e ruajtur te `audio_url` i jepet `/audio/:id`, qe e bashkon me
+ *     `AUDIO_BASE_URL` — nje dosje e trete do te kerkonte nje rregull te
+ *     dyte sherbimi te Apache-ja, dhe meditimi do te dukej i ngarkuar e nuk
+ *     do te luante kurre.
  *
- *     Variabli i mjedisit:
- *       AUDIO_DIR   rruga NË DISK e rrënjës së audios
- *                   (te ky server: /home2/appdrartegogo/audio)
+ *     Dy variabla mjedisi, te dyja rruge NE DISK:
  *
- *     Pa të, rruga e ngarkimit kthen 503 me shpjegim — kurrë 500, dhe pa e
- *     prekur pjesën tjetër të panelit.
+ *       AUDIO_DIR   dosja `meditime` — te ky server
+ *                   /home2/appdrartegogo/public_html/meditime
+ *       COVER_DIR   dosja e kopertinave — te ky server
+ *                   /home2/appdrartegogo/public_html/kopertina
+ *
+ *     Pa to, rruget e ngarkimit kthejne 503 me shpjegim — kurre 500, dhe pa
+ *     e prekur pjesen tjeter te panelit.
+ *
+ * ⚠️  PARASHTESA E RRUGES MERRET NGA VETE `AUDIO_DIR` (emri i dosjes se
+ *     fundit), jo e shkruar ketu. Keshtu, kur audioja nje dite te kaloje
+ *     jashte `public_html` pas `audio/audio.php`, mjafton te ndryshoje
+ *     variabla: rruget e ruajtura te databaza mbeten fjale per fjale te
+ *     njejtat, dhe asnje rresht nuk ka nevoje te preket.
+ *
+ * ⚠️  NEN-DOSJA ESHTE SLUG-U I PRAKTIKES, i verifikuar te tabela
+ *     `techniques`. Jo tekst i lire: nje shtyp i gabuar do te krijonte nje
+ *     dosje te re me nje meditim brenda, dhe askush nuk do ta kerkonte atje.
  */
 
 /*
@@ -68,45 +82,74 @@ const LLOJET = {
   "audio/wave": ".wav",
 };
 
+/** Llojet e kopertinave — të njëjtat që pranon `media.js`. */
+const KOPERTINAT = {
+  "image/jpeg": ".jpg",
+  "image/png": ".png",
+  "image/webp": ".webp",
+};
+
 /** 120MB — një meditim i gjatë pa kompresim i kalon lehtë 64-ta e medias. */
 const MAX_BYTES = Number(process.env.AUDIO_MAX_MB || 120) * 1024 * 1024;
 
-/**
- * Nën-dosja ku shkojnë ngarkimet e panelit.
- *
- * Veçmas nga `meditime/…` e importit fillestar, që të dallohet me një `ls`
- * se cilat skedarë erdhën nga paneli — dhe që një emër i përsëritur të mos
- * mbishkruajë kurrë një audio të vjetër.
- */
-const NENDOSJA = "panel";
+/** 12MB mjaftojnë shumë për një kopertinë; mbi këtë është gabim, jo nevojë. */
+const MAX_COVER = 12 * 1024 * 1024;
 
-const rrenja = () => process.env.AUDIO_DIR || "";
+const audioDir = () => process.env.AUDIO_DIR || "";
+const coverDir = () => process.env.COVER_DIR || "";
+
+/**
+ * Parashtesa e rrugës së ruajtur — emri i dosjes së fundit të `AUDIO_DIR`.
+ *
+ * `/home2/.../public_html/meditime` → `meditime`, pra `audio_url` bëhet
+ * `meditime/frymemarrje/<skedari>.mp3`: identike me të 244-tat e importit.
+ */
+const parashtesa = () => path.basename(audioDir().replace(/[\\/]+$/, "")) || "meditime";
+
+/** Adresa publike e kopertinave. Relative — faqja dhe dosja rrinë te i njëjti host. */
+const coverBase = () => (process.env.COVER_BASE_URL || "/kopertina").replace(/\/+$/, "");
 
 function mungesa() {
   if (multerMungon) return multerMungon;
-  if (!rrenja()) return "AUDIO_DIR nuk është vendosur te cPanel → Setup Node.js App.";
+  if (!audioDir()) return "AUDIO_DIR nuk është vendosur te cPanel → Setup Node.js App.";
+  return null;
+}
+
+function mungesaKopertines() {
+  if (multerMungon) return multerMungon;
+  if (!coverDir()) return "COVER_DIR nuk është vendosur te cPanel → Setup Node.js App.";
   return null;
 }
 
 /**
- * Emër i sigurt skedari.
+ * Emër i sigurt skedari, dhe i lexueshëm.
  *
- * ⚠️  Vetëm `[A-Za-z0-9_-]` para prapashtesës, sepse `audio.php` e kërkon
- *     pikërisht atë formë. Një `ë` ose një hapësirë do të kalonte pa problem
- *     te disku dhe do të ngecte te verifikuesi me "Kërkesë e pavlefshme".
+ * ⚠️  Vetëm `[a-z0-9-]` para prapashtesës. Kështu i ka importi fillestar
+ *     (`vizualizim-per-bollek.mp3`) dhe kështu e kërkon `audio.php` kur të
+ *     vendoset. Një `ë` ose një hapësirë do të kalonte te disku dhe do të
+ *     ngecte te shërbimi, ose do të shkruhej ndryshe nga ç'pret databaza.
+ *
+ * ⚠️  NUK MBISHKRUAN KURRË. Emri i pastruar përdoret ashtu siç është vetëm
+ *     nëse dosja nuk e ka; përndryshe merr një prapashtesë të shkurtër
+ *     rastësore. Pa këtë, dy meditime me të njëjtin emër skedari do të
+ *     bëheshin një — dhe i pari do të fliste me zërin e të dytit.
  */
-function emriSkedarit(original, ext) {
+function emriSkedarit(original, ext, dest) {
   const baza =
     path
       .basename(original || "meditim", path.extname(original || ""))
       .toLowerCase()
       .normalize("NFD")
-      .replace(/[̀-ͯ]/g, "")
+      .replace(/[\u0300-\u036f]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "meditim";
+      .slice(0, 60) || "meditim";
 
-  return `${Date.now().toString(36)}-${crypto.randomBytes(4).toString("hex")}-${baza}${ext}`;
+  let emri = `${baza}${ext}`;
+  for (let i = 0; i < 8 && fs.existsSync(path.join(dest, emri)); i += 1) {
+    emri = `${baza}-${crypto.randomBytes(3).toString("hex")}${ext}`;
+  }
+  return emri;
 }
 
 const clip = (value, max) => String(value ?? "").trim().slice(0, max);
@@ -152,21 +195,40 @@ adminRoutes.get("/taxonomy", async (_req, res, next) => {
   }
 });
 
-/* ─────────────── ngarkimi i audios ─────────────── */
+/* ─────────────── ngarkimi i skedarëve ─────────────── */
 
 /** Gjendja e vendosjes — paneli e lexon që të thotë ÇFARË mungon. */
 adminRoutes.get("/meditations/audio/status", (_req, res) => {
   const pengesa = mungesa();
-  res.json({ ready: !pengesa, reason: pengesa, maxMB: Math.round(MAX_BYTES / 1024 / 1024) });
+  const kopertina = mungesaKopertines();
+  res.json({
+    ready: !pengesa,
+    reason: pengesa,
+    maxMB: Math.round(MAX_BYTES / 1024 / 1024),
+    coverReady: !kopertina,
+    coverReason: kopertina,
+  });
 });
 
-function ngarkuesi() {
+/**
+ * NËN-DOSJA — slug-u i praktikës, i verifikuar te databaza.
+ *
+ * ⚠️  Verifikimi nuk është zbukurim. Pa të, `folder` është tekst nga klienti:
+ *     një shtyp i gabuar do të krijonte `meditime/frymemarje/` krahas
+ *     `meditime/frymemarrje/`, dhe meditimi do të rrinte vetëm në një dosje
+ *     që askush nuk e hap kurrë.
+ */
+async function nendosja(value) {
+  const slug = String(value ?? "").trim().toLowerCase();
+  if (!/^[a-z0-9-]{1,60}$/.test(slug)) return null;
+  const row = await one("SELECT slug FROM techniques WHERE slug = ?", [slug]);
+  return row ? row.slug : null;
+}
+
+function ngarkuesi(dest) {
   const storage = multer.diskStorage({
-    destination: (_req, _file, cb) => {
-      const dest = path.join(rrenja(), NENDOSJA);
-      fs.mkdir(dest, { recursive: true }, (err) => cb(err, dest));
-    },
-    filename: (_req, file, cb) => cb(null, emriSkedarit(file.originalname, LLOJET[file.mimetype])),
+    destination: (_req, _file, cb) => fs.mkdir(dest, { recursive: true }, (err) => cb(err, dest)),
+    filename: (_req, file, cb) => cb(null, emriSkedarit(file.originalname, LLOJET[file.mimetype], dest)),
   });
 
   return multer({
@@ -183,31 +245,97 @@ function ngarkuesi() {
 }
 
 /**
- * POST /admin/meditations/audio
+ * POST /admin/meditations/audio   (multipart: file, folder)
  *
- * Kthen RRUGËN RELATIVE, jo një URL. Adresa e plotë ndërtohet e nënshkruar
- * nga `/audio/:id`, për një përdorues të caktuar dhe me afat — pikërisht ajo
- * që do të humbiste po ta ruanim këtu një link të gatshëm.
+ * Kthen RRUGËN RELATIVE, jo një URL: `meditime/<praktika>/<skedari>.mp3`.
+ * Adresa e plotë ndërtohet nga `/audio/:id` bashkë me `AUDIO_BASE_URL`, pas
+ * kontrollit të abonimit — pikërisht ajo që do të humbiste po të ruanim këtu
+ * një link të gatshëm.
+ *
+ * ⚠️  `folder` lexohet PASI multer-i ta ketë analizuar trupin, ndaj dosja
+ *     nuk dihet para se skedari të shkruhet. Zgjidhja: dosja vjen nga vargu
+ *     i pyetjes (`?folder=`), jo nga fushat e formës. Përndryshe do të na
+ *     duhej të shkruanim te një dosje e përkohshme dhe ta zhvendosnim pas —
+ *     dy veprime disku ku mjafton një, dhe një skedar i mbetur sa herë që
+ *     zhvendosja dështon.
  */
-adminRoutes.post("/meditations/audio", (req, res) => {
+adminRoutes.post("/meditations/audio", async (req, res, next) => {
   const pengesa = mungesa();
   if (pengesa) return res.status(503).json({ error: pengesa });
 
-  ngarkuesi()(req, res, (err) => {
+  try {
+    const slug = await nendosja(req.query.folder);
+    if (!slug) {
+      return res.status(400).json({ error: "Zgjidh praktikën përpara se të ngarkosh audion." });
+    }
+
+    const dest = path.join(audioDir(), slug);
+    ngarkuesi(dest)(req, res, (err) => {
+      if (err) {
+        const tepruar = err.code === "LIMIT_FILE_SIZE";
+        return res.status(tepruar ? 413 : 400).json({
+          error: tepruar
+            ? `Skedari e kalon kufirin prej ${Math.round(MAX_BYTES / 1024 / 1024)}MB.`
+            : err.message,
+        });
+      }
+      if (!req.file) return res.status(400).json({ error: "Nuk erdhi asnjë skedar." });
+
+      res.status(201).json({
+        path: `${parashtesa()}/${slug}/${req.file.filename}`,
+        bytes: req.file.size,
+      });
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /admin/meditations/cover   (multipart: file)
+ *
+ * Kopertina shkon te dosja `kopertina/`, krah atyre të importit, dhe kthen
+ * një adresë RELATIVE (`/kopertina/<skedari>.jpg`) — si të 244-tat. Një URL
+ * e plotë me host do të prishej ditën që domeni ndryshon, dhe kartelat e
+ * vjetra do të mbeteshin pa figurë.
+ *
+ * ⚠️  Dosja `kopertina/` PËRJASHTOHET nga zip-i i faqes me qëllim (shih
+ *     udhëzimin e vendosjes): një `Extract` nuk duhet t'i fshijë kurrë
+ *     kopertinat e ngarkuara nga paneli.
+ */
+adminRoutes.post("/meditations/cover", (req, res) => {
+  const pengesa = mungesaKopertines();
+  if (pengesa) return res.status(503).json({ error: pengesa });
+
+  const dest = coverDir();
+  const ngarkues = multer({
+    storage: multer.diskStorage({
+      destination: (_req, _file, cb) => fs.mkdir(dest, { recursive: true }, (err) => cb(err, dest)),
+      filename: (_req, file, cb) =>
+        cb(null, emriSkedarit(file.originalname, KOPERTINAT[file.mimetype], dest)),
+    }),
+    limits: { fileSize: MAX_COVER, files: 1 },
+    fileFilter: (_req, file, cb) => {
+      if (!KOPERTINAT[file.mimetype]) {
+        cb(new Error(`Lloj figure i papranuar: ${file.mimetype}. Pranohen jpg, png, webp.`));
+        return;
+      }
+      cb(null, true);
+    },
+  }).single("file");
+
+  ngarkues(req, res, (err) => {
     if (err) {
       const tepruar = err.code === "LIMIT_FILE_SIZE";
       return res.status(tepruar ? 413 : 400).json({
         error: tepruar
-          ? `Skedari e kalon kufirin prej ${Math.round(MAX_BYTES / 1024 / 1024)}MB.`
+          ? `Figura e kalon kufirin prej ${Math.round(MAX_COVER / 1024 / 1024)}MB.`
           : err.message,
       });
     }
     if (!req.file) return res.status(400).json({ error: "Nuk erdhi asnjë skedar." });
 
-    res.status(201).json({
-      path: `${NENDOSJA}/${req.file.filename}`,
-      bytes: req.file.size,
-    });
+    res.status(201).json({ url: `${coverBase()}/${req.file.filename}`, bytes: req.file.size });
   });
 });
 

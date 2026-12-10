@@ -20,8 +20,8 @@ import {
   fetchTaxonomy,
   setMeditationPublished,
   updateMeditation,
-  uploadMedia,
   uploadMeditationAudio,
+  uploadMeditationCover,
 } from "../../../services/adminApi.js";
 import { CATEGORY_BY_SLUG, TECHNIQUE_BY_SLUG } from "../../../services/taxonomy.js";
 import {
@@ -130,7 +130,7 @@ export function MeditationsTab() {
 
   return (
     <>
-      {gjendja && !gjendja.ready && (
+      {gjendja && (!gjendja.ready || gjendja.coverReady === false) && (
         <div
           style={{
             display: "flex",
@@ -145,7 +145,9 @@ export function MeditationsTab() {
         >
           <AlertTriangle size={14} color={T.gold} style={{ flexShrink: 0, marginTop: 1 }} />
           <span style={{ color: T.sub, fontSize: 11.5, lineHeight: 1.55 }}>
-            Ngarkimi i audios nuk është gati: {gjendja.reason}
+            {!gjendja.ready
+              ? `Ngarkimi i audios nuk është gati: ${gjendja.reason}`
+              : `Ngarkimi i kopertinave nuk është gati: ${gjendja.coverReason}`}
           </span>
         </div>
       )}
@@ -392,6 +394,17 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
   const audioInput = useRef(null);
   const coverInput = useRef(null);
 
+  /*
+   * Dosja e audios vendoset nga praktika e zgjedhur.
+   *
+   * ⚠️  Prandaj "Praktika" rri MBI "Audio" te kjo formë, dhe butoni i
+   *     ngarkimit rri i fikur derisa ajo të zgjidhet. Serveri e di dosjen
+   *     para se ta shkruajë skedarin; po t'i linim të dyja të lira, audioja
+   *     do të duhej zhvendosur pas ngarkimit — dhe një zhvendosje e
+   *     dështuar lë një skedar 9MB pa pronar te dosja e gabuar.
+   */
+  const slugu = taxonomy.techniques.find((t) => t.id === techniqueId)?.slug ?? null;
+
   const zgjidhAudion = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -409,7 +422,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
     if (sekonda) setDurationSec(sekonda);
 
     setDuke("audio");
-    const result = await uploadMeditationAudio(file);
+    const result = await uploadMeditationAudio(file, slugu);
     setDuke(null);
     if (!result.ok) return setGabimi(result.error);
     setAudioPath(result.path);
@@ -422,7 +435,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
 
     setGabimi(null);
     setDuke("cover");
-    const result = await uploadMedia(file);
+    const result = await uploadMeditationCover(file);
     setDuke(null);
     if (!result.ok) return setGabimi(result.error);
     setCoverUrl(result.url);
@@ -542,12 +555,21 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
       />
       <Field
         label="Audio"
-        hint={maxMB ? `mp3, m4a, ogg, wav · deri ${maxMB}MB` : "mp3, m4a, ogg, wav"}
+        hint={
+          slugu
+            ? `shkon te meditime/${slugu}/${maxMB ? ` · deri ${maxMB}MB` : ""}`
+            : "zgjidh praktikën e para"
+        }
       >
         <GhostButton
           onClick={() => audioInput.current?.click()}
-          disabled={duke === "audio"}
-          style={{ width: "100%", padding: "13px 14px" }}
+          disabled={duke === "audio" || !slugu}
+          style={{
+            width: "100%",
+            padding: "13px 14px",
+            opacity: slugu ? 1 : 0.55,
+            cursor: slugu ? "pointer" : "not-allowed",
+          }}
         >
           {duke === "audio" ? (
             <>

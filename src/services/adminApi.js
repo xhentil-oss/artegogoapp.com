@@ -334,16 +334,40 @@ export async function audioStatus() {
 /**
  * NGARKON AUDION e një meditimi dhe kthen RRUGËN RELATIVE.
  *
- * ⚠️  Jo një URL. Skedari shkon jashtë `public_html` dhe adresa e tij
- *     ndërtohet e nënshkruar nga `/audio/:id` për një përdorues e me afat —
- *     shih `api/src/routes/meditations.js`.
+ * ⚠️  Jo një URL. Skedari shkon te `meditime/<praktika>/`, krah të 244-tave,
+ *     dhe adresa e tij ndërtohet nga `/audio/:id` bashkë me `AUDIO_BASE_URL`
+ *     pas kontrollit të abonimit — shih `api/src/routes/meditations.js`.
+ *
+ * ⚠️  `folder` shkon te vargu i pyetjes, jo te forma: serveri duhet ta dijë
+ *     dosjen PARA se të shkruajë skedarin, dhe fushat e formës lexohen pas tij.
  */
-export async function uploadMeditationAudio(file) {
+export async function uploadMeditationAudio(file, folder) {
   try {
     const form = new FormData();
     form.append("file", file);
-    const res = await upload("/admin/meditations/audio", form);
+    const res = await upload(
+      `/admin/meditations/audio?folder=${encodeURIComponent(folder ?? "")}`,
+      form
+    );
     return { ok: true, path: res.path, bytes: res.bytes };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ngarkimi dështoi." };
+  }
+}
+
+/**
+ * NGARKON KOPERTINËN te dosja `kopertina/` dhe kthen adresën relative.
+ *
+ * ⚠️  Jo te `/admin/media`: ajo rrugë shkruan te dosja e medias së postimeve.
+ *     Kopertinat e meditimeve rrinë bashkë me të 244-tat, sepse ajo dosje
+ *     përjashtohet nga zip-i i faqes — një `Extract` nuk duhet t'i fshijë.
+ */
+export async function uploadMeditationCover(file) {
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await upload("/admin/meditations/cover", form);
+    return { ok: true, url: res.url };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Ngarkimi dështoi." };
   }
