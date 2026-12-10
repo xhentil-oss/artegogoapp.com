@@ -1,9 +1,20 @@
 import { useCallback, useEffect, useState } from "react";
-import { Crown, RefreshCw, Search, ShieldCheck, Sparkles, Users } from "lucide-react";
+import {
+  Check,
+  Crown,
+  Download,
+  RefreshCw,
+  Search,
+  ShieldCheck,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { T, radii } from "../../../theme/tokens.js";
 import { sx } from "../../../theme/styles.js";
 import { MONTHS_SHORT } from "../../../lib/time.js";
-import { fetchUserStats, fetchUsers } from "../../../services/adminApi.js";
+import { fetchAllUsers, fetchUserStats, fetchUsers } from "../../../services/adminApi.js";
+import { dataSot, downloadText, toCsv } from "../../../lib/csv.js";
+import { isNative } from "../../../services/billing.js";
 import { Empty, Panel, TextInput } from "../AdminUI.jsx";
 
 /**
@@ -85,6 +96,7 @@ export function UsersTab() {
             ? `${total} rezultate për "${term}"`
             : "Nga më i riu te më i vjetri · vetëm lexim"
         }
+        action={<ExportButton />}
       >
         <div style={{ position: "relative", marginBottom: 12 }}>
           <Search
@@ -131,6 +143,134 @@ export function UsersTab() {
         ))}
       </Panel>
     </>
+  );
+}
+
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  EKSPORTI I LISTËS — kolonat dhe butoni
+ * ═══════════════════════════════════════════════════════════════
+ *
+ * ⚠️  SKEDARI PËRMBAN TË DHËNA PERSONALE (emra dhe email-e). Qëndron te
+ *     kompjuteri i adminit; nuk kalon nga asnjë server i tretë.
+ *
+ * Lista merret me faqe nga `/admin/users` — serveri e kap kufirin te 200
+ * rreshta për kërkesë, ndaj 753 llogari bëhen katër kërkesa të njëpasnjëshme.
+ * Kështu eksporti nuk kërkon asnjë rrugë të re te API-ja.
+ */
+const KOLONAT = [
+  { key: "emri", label: "Emri" },
+  { key: "email", label: "Email" },
+  { key: "regjistruar", label: "Regjistruar" },
+  { key: "abonimi", label: "Abonimi" },
+  { key: "plani", label: "Plani" },
+  { key: "mbaron", label: "Mbaron më" },
+  { key: "seanca", label: "Seanca" },
+  { key: "minuta", label: "Minuta" },
+  { key: "varg", label: "Vargu" },
+  { key: "fundit", label: "Aktiv së fundi" },
+  { key: "admin", label: "Admin" },
+];
+
+const PLANET = { monthly: "Mujor", yearly: "Vjetor", lifetime: "I përjetshëm" };
+
+/** `2026-12-10` — Excel-i e njeh si datë dhe e rendit si datë, jo si tekst. */
+function iso(value) {
+  if (!value) return "";
+  const date = new Date(value);
+  return Number.isNaN(date.getTime()) ? "" : dataSot(date);
+}
+
+function rreshti(user) {
+  const gjalle = user.subscription_end_at && new Date(user.subscription_end_at) > new Date();
+  return {
+    emri: user.name ?? "",
+    email: user.email ?? "",
+    regjistruar: iso(user.created_at),
+    abonimi: !gjalle
+      ? "Pa abonim"
+      : user.subscription_status === "trial"
+        ? "Në provë"
+        : "Me abonim",
+    plani: gjalle ? (PLANET[user.subscription_plan] ?? user.subscription_plan ?? "") : "",
+    mbaron: gjalle ? iso(user.subscription_end_at) : "",
+    seanca: user.sessions ?? 0,
+    minuta: user.minutes ?? 0,
+    varg: user.streak ?? 0,
+    fundit: iso(user.last_active),
+    admin: user.is_admin ? "Po" : "",
+  };
+}
+
+function ExportButton() {
+  const [gjendja, setGjendja] = useState(null);
+  const duke = gjendja?.duke === true;
+
+  const eksporto = async () => {
+    if (duke) return;
+
+    /* Te aplikacioni i paketuar `<a download>` nuk shkarkon asgjë: WebView-i
+       nuk ka ku ta vendosë skedarin. Më mirë ta themi se sa të mos ndodhë
+       gjë pas klikimit. */
+    if (isNative()) {
+      setGjendja({ gabim: "Hape panelin te shfletuesi për ta shkarkuar skedarin." });
+      return;
+    }
+
+    setGjendja({ duke: true, sa: 0, gjithsej: 0 });
+    const result = await fetchAllUsers((sa, gjithsej) => setGjendja({ duke: true, sa, gjithsej }));
+    if (!result.ok) {
+      setGjendja({ gabim: result.error });
+      return;
+    }
+
+    const csv = toCsv(KOLONAT, result.items.map(rreshti));
+    const ok = downloadText(`ndiej-perdoruesit-${dataSot()}.csv`, csv);
+    setGjendja(ok ? { krye: result.items.length } : { gabim: "Shkarkimi nuk u lejua." });
+  };
+
+  const etiketa = duke
+    ? gjendja.gjithsej
+      ? `${gjendja.sa}/${gjendja.gjithsej}`
+      : "Po lexohet…"
+    : gjendja?.krye
+      ? "U shkarkua"
+      : "Excel";
+
+  return (
+    <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+      <button
+        onClick={eksporto}
+        disabled={duke}
+        aria-label="Shkarko listën e plotë të përdoruesve për Excel"
+        className="ag-press"
+        style={{
+          ...sx.bareButton,
+          display: "flex",
+          alignItems: "center",
+          gap: 6,
+          background: T.bg2,
+          borderRadius: radii.pill,
+          padding: "7px 12px",
+          color: gjendja?.krye ? T.success : T.ink,
+          fontSize: 12,
+          fontWeight: 700,
+          cursor: duke ? "progress" : "pointer",
+          whiteSpace: "nowrap",
+        }}
+      >
+        {gjendja?.krye ? <Check size={13} /> : <Download size={13} />}
+        {etiketa}
+      </button>
+      {gjendja?.gabim && (
+        <span
+          role="alert"
+          style={{ color: T.live, fontSize: 10.5, maxWidth: 150, textAlign: "right" }}
+        >
+          {gjendja.gabim}
+        </span>
+      )}
+    </div>
   );
 }
 

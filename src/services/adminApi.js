@@ -141,6 +141,48 @@ export async function fetchUsers({ q = "", limit = 100, offset = 0 } = {}) {
   }
 }
 
+/**
+ * TË GJITHË PËRDORUESIT, faqe pas faqeje — për eksportin te Excel.
+ *
+ * ⚠️  Serveri e kap kufirin te 200 rreshta për kërkesë, me qëllim: një
+ *     `?limit=999999` do të tërhiqte tërë tabelën në një përgjigje. Ndaj
+ *     faqet merren njëra pas tjetrës dhe bashkohen këtu — 753 llogari janë
+ *     katër kërkesa, pra një pritje që nuk ndihet.
+ *
+ * ⚠️  NJËRA PAS TJETRËS, jo të gjitha njëherësh. Katër kërkesa paralele mbi
+ *     të njëjtën tabelë nuk e shpejtojnë punën dhe e ngarkojnë serverin
+ *     pikërisht kur dikush tjetër po hap aplikacionin.
+ *
+ * ⚠️  Lak me kufi të sipërm: nëse serveri do të kthente gjithmonë një faqe
+ *     të plotë (një gabim i largët, por i mundshëm), pa `MAX` kjo do të
+ *     rrotullohej pa fund dhe shfletuesi do të ngrinte.
+ *
+ * @param onProgress  thirret me `(sa, gjithsej)` pas çdo faqeje
+ */
+export async function fetchAllUsers(onProgress = null) {
+  const FAQJA = 200;
+  const MAX = 50;
+
+  const items = [];
+  let gjithsej = 0;
+
+  try {
+    for (let faqe = 0; faqe < MAX; faqe += 1) {
+      const data = await api.get(`/admin/users?limit=${FAQJA}&offset=${faqe * FAQJA}`);
+      const batch = data?.items ?? [];
+      gjithsej = data?.total ?? batch.length;
+      items.push(...batch);
+      onProgress?.(items.length, gjithsej);
+
+      if (batch.length < FAQJA) break;
+      if (items.length >= gjithsej) break;
+    }
+    return { ok: true, items, total: gjithsej };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Lista nuk u lexua dot." };
+  }
+}
+
 /** Numrat e kokës — gjithsej, në provë, me abonim, sot, këtë javë. */
 export async function fetchUserStats() {
   try {
