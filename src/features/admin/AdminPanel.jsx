@@ -2,6 +2,7 @@ import { useState } from "react";
 import {
   ArrowLeft,
   CalendarDays,
+  Headphones,
   MessageCircle,
   Radio,
   RotateCcw,
@@ -17,6 +18,7 @@ import { resetAdmin } from "../../services/adminStore.js";
 import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
 import { MediaTab } from "./tabs/MediaTab.jsx";
+import { MeditationsTab } from "./tabs/MeditationsTab.jsx";
 import { ProgramsTab } from "./tabs/ProgramsTab.jsx";
 import { SeriesTab } from "./tabs/SeriesTab.jsx";
 import { CommunityTab } from "./tabs/CommunityTab.jsx";
@@ -46,6 +48,7 @@ const PANEL_TABS = [
   { id: "users", label: "Përdoruesit", icon: Users, Component: UsersTab },
   { id: "community", label: "Komuniteti", icon: MessageCircle, Component: CommunityTab },
   { id: "live", label: "Live", icon: Radio, Component: LiveTab },
+  { id: "meditations", label: "Meditime", icon: Headphones, Component: MeditationsTab },
   { id: "media", label: "Media", icon: Upload, Component: MediaTab },
   { id: "programs", label: "Programet", icon: CalendarDays, Component: ProgramsTab },
   { id: "series", label: "Të kuruara", icon: Sparkles, Component: SeriesTab },

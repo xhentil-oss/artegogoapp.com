@@ -476,6 +476,28 @@ async function fetchAllMeditations() {
 }
 
 /**
+ * RILEXON VETËM MEDITIMET — pas çdo ndryshimi te paneli.
+ *
+ * ⚠️  Nuk është `hydrateCatalog()` e plotë me qëllim: ajo rilexon edhe
+ *     programet, blloqet, feed-in, Live-n dhe seritë — pesë kërkesa që nuk
+ *     kanë ndryshuar sepse u shtua një meditim. Katalogu është pjesa e vetme
+ *     që preket.
+ *
+ * ⚠️  Një përgjigje bosh NUK e zëvendëson atë që ekziston. Po ta bënte, një
+ *     rrjet i këputur pas një shkrimi do ta zbrazte bibliotekën te pajisja e
+ *     admin-it — dhe do të dukej sikur shkrimi e fshiu përmbajtjen.
+ */
+export async function refreshMeditations() {
+  const rows = await fetchAllMeditations().catch(() => null);
+  if (!rows || rows.length === 0) return null;
+
+  const items = rows.map(toItem);
+  replaceCatalog(items);
+  commitCatalog({ ok: true, count: items.length });
+  return items;
+}
+
+/**
  * Mbush katalogun nga serveri.
  *
  * @returns {Promise<{ ok: boolean, count: number, error?: string }>}

@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { refreshFeed, refreshLive, refreshSeries } from "./catalog.js";
+import { refreshFeed, refreshLive, refreshMeditations, refreshSeries } from "./catalog.js";
 import { isDatabaseId } from "../lib/ids.js";
 
 /**
@@ -274,6 +274,116 @@ export async function deleteSeries(id) {
   try {
     await api.del(`/admin/series/${encodeURIComponent(id)}`);
     await refreshSeries();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Fshirja dështoi." };
+  }
+}
+
+/* ─────────────── meditimet ─────────────── */
+
+/**
+ * MEDITIMET E PANELIT
+ *
+ * Çdo shkrim ndiqet nga `refreshMeditations()`: biblioteka, kërkimi, folderat
+ * dhe ndërtuesi lexojnë të gjithë nga i njëjti katalog, dhe pa rileximin ai
+ * do të mbante gjendjen e para shkrimit derisa faqja të rifreskohej.
+ *
+ * ⚠️  Lista e panelit vjen nga `/admin/meditations`, jo nga katalogu lokal:
+ *     ajo i tregon edhe meditimet PA botuar — pikërisht ato që admini sapo
+ *     krijoi dhe duhet t'i plotësojë.
+ */
+export async function fetchMeditationsAdmin({ q = "", mine = false, limit = 100 } = {}) {
+  const params = new URLSearchParams();
+  if (q.trim()) params.set("q", q.trim());
+  if (mine) params.set("mine", "1");
+  params.set("limit", String(limit));
+
+  try {
+    const data = await api.get(`/admin/meditations?${params}`);
+    return { ok: true, items: data?.items ?? [], total: data?.total ?? 0 };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Meditimet nuk u lexuan dot." };
+  }
+}
+
+/**
+ * Teknikat dhe kategoritë me id-të e vërteta të databazës.
+ *
+ * ⚠️  Lexohen nga serveri, nuk shkruhen te klienti: id-të janë UUID-e të
+ *     gjeneruara te seed-i dhe ndryshojnë nga një instalim te tjetri.
+ */
+export async function fetchTaxonomy() {
+  try {
+    const data = await api.get("/admin/taxonomy");
+    return { ok: true, techniques: data?.techniques ?? [], categories: data?.categories ?? [] };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Teknikat nuk u lexuan dot." };
+  }
+}
+
+/** A është gati ngarkimi i audios te serveri — dhe nëse jo, pse. */
+export async function audioStatus() {
+  try {
+    return await api.get("/admin/meditations/audio/status");
+  } catch (err) {
+    return { ready: false, reason: err?.message ?? "Nuk u lexua gjendja." };
+  }
+}
+
+/**
+ * NGARKON AUDION e një meditimi dhe kthen RRUGËN RELATIVE.
+ *
+ * ⚠️  Jo një URL. Skedari shkon jashtë `public_html` dhe adresa e tij
+ *     ndërtohet e nënshkruar nga `/audio/:id` për një përdorues e me afat —
+ *     shih `api/src/routes/meditations.js`.
+ */
+export async function uploadMeditationAudio(file) {
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    const res = await upload("/admin/meditations/audio", form);
+    return { ok: true, path: res.path, bytes: res.bytes };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ngarkimi dështoi." };
+  }
+}
+
+export async function createMeditation(body) {
+  try {
+    const meditation = await api.post("/admin/meditations", body);
+    await refreshMeditations();
+    return { ok: true, meditation };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Meditimi nuk u ruajt." };
+  }
+}
+
+export async function updateMeditation(id, patch) {
+  try {
+    const meditation = await api.put(`/admin/meditations/${encodeURIComponent(id)}`, patch);
+    await refreshMeditations();
+    return { ok: true, meditation };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ndryshimi nuk u ruajt." };
+  }
+}
+
+/** Ndez ose fik dukshmërinë. Fikja nuk fshin asgjë — vetëm e heq nga lista. */
+export async function setMeditationPublished(id, on) {
+  try {
+    const meditation = await api.post(`/admin/meditations/${encodeURIComponent(id)}/publish`, { on });
+    await refreshMeditations();
+    return { ok: true, meditation };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Gjendja nuk u ndryshua." };
+  }
+}
+
+export async function deleteMeditation(id) {
+  try {
+    await api.del(`/admin/meditations/${encodeURIComponent(id)}`);
+    await refreshMeditations();
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Fshirja dështoi." };

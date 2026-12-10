@@ -39,6 +39,7 @@ Te i njëjti ekran, seksioni **Environment variables**:
 | `APP_ORIGIN` | `https://artegogo.al` |
 | `AUDIO_SECRET` | së paku 32 shenja, të ndryshme nga JWT |
 | `AUDIO_BASE_URL` | ku ndodhen skedarët audio |
+| `AUDIO_DIR` | dosja NË DISK e audios, jashtë `public_html` — p.sh. `/home2/appdrartegogo/audio`. Pa të, paneli nuk ngarkon dot audio meditimesh (kthen 503 me shpjegim). |
 
 Për të gjeneruar një sekret:
 
