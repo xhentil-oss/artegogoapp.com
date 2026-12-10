@@ -404,7 +404,33 @@ export const programsByLifeArea = (areaId) => {
 };
 
 /* ---------- vitrina ---------- */
-export const listSeries = () => SERIES;
+/**
+ * Seritë e kuruara — të admin-it të parat, pastaj ajo bazë.
+ *
+ * ⚠️  Seritë pa asnjë meditim NUK shfaqen. Pa këtë filtër, kartela do të
+ *     dilte sapo të shtypej "Krijo serinë" — bosh, dhe prekja e saj do të
+ *     binte te kthimi i fundit (hapja e kategorisë). Një kartelë që premton
+ *     një seancë dhe hap diçka tjetër është defekt; këtu seria shfaqet sapo
+ *     të marrë meditimin e parë.
+ *
+ * ⚠️  `sub` llogaritet këtu, nuk ruhet. Numri dhe minutat duhet të ndjekin
+ *     katalogun: një meditim i hequr ose i zgjatur te databaza do ta linte
+ *     një tekst të ruajtur gënjeshtar.
+ */
+export const listSeries = () => [
+  ...adminState().series.filter((s) => (s.titles?.length ?? 0) > 0).map(withSeriesSub),
+  ...SERIES,
+];
+
+function withSeriesSub(series) {
+  const tracks = seriesTracks(series);
+  /* Para se katalogu të vijë nga serveri asnjë titull nuk gjendet; atëherë
+     numërohen titujt e ruajtur, që kartela të mos shkruajë "0 MEDITIME". */
+  const count = tracks.length || series.titles.length;
+  const minutes = tracks.reduce((sum, m) => sum + (m.dur ?? 0), 0);
+  const emri = count === 1 ? "MEDITIM" : "MEDITIME";
+  return { ...series, sub: minutes > 0 ? `${count} ${emri} · ${minutes} MIN` : `${count} ${emri}` };
+}
 
 /**
  * Meditimet e një serie, sipas titujve të shkruar te `data/catalog.js`.

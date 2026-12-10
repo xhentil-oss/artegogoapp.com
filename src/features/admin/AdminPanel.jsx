@@ -5,6 +5,7 @@ import {
   MessageCircle,
   Radio,
   RotateCcw,
+  Sparkles,
   Upload,
   Users,
 } from "lucide-react";
@@ -17,6 +18,7 @@ import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
 import { MediaTab } from "./tabs/MediaTab.jsx";
 import { ProgramsTab } from "./tabs/ProgramsTab.jsx";
+import { SeriesTab } from "./tabs/SeriesTab.jsx";
 import { CommunityTab } from "./tabs/CommunityTab.jsx";
 import { LiveTab } from "./tabs/LiveTab.jsx";
 import { UsersTab } from "./tabs/UsersTab.jsx";
@@ -46,6 +48,7 @@ const PANEL_TABS = [
   { id: "live", label: "Live", icon: Radio, Component: LiveTab },
   { id: "media", label: "Media", icon: Upload, Component: MediaTab },
   { id: "programs", label: "Programet", icon: CalendarDays, Component: ProgramsTab },
+  { id: "series", label: "Të kuruara", icon: Sparkles, Component: SeriesTab },
 ];
 
 /**
