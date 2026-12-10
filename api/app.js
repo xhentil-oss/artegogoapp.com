@@ -149,12 +149,26 @@ const EXPECTED = [
   "JWT_SECRET", "AUDIO_SECRET", "APP_ORIGIN", "AUDIO_BASE_URL",
 ];
 
+/**
+ * Variablat e veçorive — mungesa e tyre nuk e ndal serverin.
+ *
+ * ⚠️  Veçmas nga `EXPECTED`, që `missing` të vazhdojë të thotë "API-ja nuk
+ *     punon dot pa këto". Pa `AUDIO_DIR` bie vetëm ngarkimi i audios nga
+ *     paneli, dhe ajo rrugë e thotë vetë çfarë i mungon.
+ *
+ *     Raportohen këtu që vendosja të kontrollohet NGA JASHTË, pa pamje
+ *     ekrani nga cPanel-i: kthehen vetëm emrat që mungojnë, kurrë vlerat —
+ *     `/health` është publik, dhe këto janë rrugë të brendshme disku.
+ */
+const FEATURES = ["MEDIA_DIR", "MEDIA_BASE_URL", "AUDIO_DIR", "COVER_DIR"];
+
 function config() {
   const present = (k) => (process.env[k] ?? "") !== "";
   return {
     mode: process.env.DB_SOCKET ? "socket" : "tcp",
     missing: EXPECTED.filter((k) => !present(k)),
-    whitespace: [...EXPECTED, "DB_SOCKET"]
+    featuresMissing: FEATURES.filter((k) => !present(k)),
+    whitespace: [...EXPECTED, ...FEATURES, "DB_SOCKET"]
       .filter(present)
       .filter((k) => process.env[k] !== process.env[k].trim()),
   };
