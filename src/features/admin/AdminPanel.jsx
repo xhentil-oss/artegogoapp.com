@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ArrowLeft,
+  BarChart3,
   CalendarDays,
   Headphones,
   MessageCircle,
@@ -21,6 +22,7 @@ import { MediaTab } from "./tabs/MediaTab.jsx";
 import { MeditationsTab } from "./tabs/MeditationsTab.jsx";
 import { ProgramsTab } from "./tabs/ProgramsTab.jsx";
 import { SeriesTab } from "./tabs/SeriesTab.jsx";
+import { StatsTab } from "./tabs/StatsTab.jsx";
 import { CommunityTab } from "./tabs/CommunityTab.jsx";
 import { LiveTab } from "./tabs/LiveTab.jsx";
 import { UsersTab } from "./tabs/UsersTab.jsx";
@@ -49,6 +51,7 @@ const PANEL_TABS = [
   { id: "community", label: "Komuniteti", icon: MessageCircle, Component: CommunityTab },
   { id: "live", label: "Live", icon: Radio, Component: LiveTab },
   { id: "meditations", label: "Meditime", icon: Headphones, Component: MeditationsTab },
+  { id: "stats", label: "Statistika", icon: BarChart3, Component: StatsTab },
   { id: "media", label: "Media", icon: Upload, Component: MediaTab },
   { id: "programs", label: "Programet", icon: CalendarDays, Component: ProgramsTab },
   { id: "series", label: "Të kuruara", icon: Sparkles, Component: SeriesTab },

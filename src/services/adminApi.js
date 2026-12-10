@@ -413,3 +413,24 @@ export async function deleteMeditation(id) {
     return { ok: false, error: err?.message ?? "Fshirja dështoi." };
   }
 }
+
+/* ─────────────── statistikat ─────────────── */
+
+/**
+ * STATISTIKAT E PËRMBAJTJES — një kërkesë e vetme.
+ *
+ * ⚠️  Lista kthehet e plotë dhe radhitet te shfletuesi. Një kërkesë për çdo
+ *     radhitje ("sipas shkarkimeve", "sipas të preferuarave") do të ishte
+ *     pritje e dukshme për një punë që bëhet aty për aty.
+ *
+ * ⚠️  Nuk ruhet te `adminStore` dhe nuk kalon nga katalogu: numrat vjetrohen
+ *     sa hap e mbyll sytë, dhe një kopje lokale do të tregonte gjendjen e
+ *     hapjes së mëparshme pa e thënë.
+ */
+export async function fetchStats() {
+  try {
+    return { ok: true, stats: await api.get("/admin/stats") };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Statistikat nuk u lexuan dot." };
+  }
+}
