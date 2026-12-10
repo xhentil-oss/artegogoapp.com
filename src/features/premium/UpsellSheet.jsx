@@ -14,6 +14,41 @@ import { CheckoutSheet } from "./CheckoutSheet.jsx";
 const STEP_ICONS = { start: Unlock, remind: Bell, bill: CreditCard };
 
 /**
+ * Kutia e kuqe e mesazhit, e vendosur pranë veprimit që e nxori.
+ *
+ * ⚠️  JASHTË KOMPONENTIT, me qëllim. E shkruar brenda tij, React-i do ta
+ *     shihte si tip të ri te çdo render dhe do ta rilindte — dhe atëherë
+ *     `scrollIntoView` do të rrëshqiste ekranin sa herë që ndryshon diçka
+ *     tjetër te fleta.
+ *
+ * ⚠️  `scrollIntoView` NUK ËSHTË ZBUKURIM. Te telefonat e ulët fleta
+ *     shkurtohet dhe kutia mund të lindë pak nën buzë — pra pikërisht gabimi
+ *     që po ndreqim do të kthehej në një formë tjetër. `block: "nearest"` nuk
+ *     e lëviz ekranin kur kutia duket tashmë.
+ */
+function Njoftim({ text }) {
+  return (
+    <div
+      role="alert"
+      ref={(el) => el?.scrollIntoView({ block: "nearest", behavior: "smooth" })}
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 8,
+        background: "rgba(255,90,110,0.10)",
+        border: `1px solid ${T.live}55`,
+        borderRadius: radii.md,
+        padding: "10px 12px",
+        margin: "12px 0",
+      }}
+    >
+      <AlertCircle size={15} color={T.live} style={{ flexShrink: 0 }} />
+      <span style={{ color: T.ink, fontSize: 12.5, lineHeight: 1.45 }}>{text}</span>
+    </div>
+  );
+}
+
+/**
  * EKRANI I PAYWALL-IT (seksioni 8).
  *
  * Zemra e tij është timeline-i i qartë me tre hapa — modeli Headspace/Calm.
@@ -24,7 +59,25 @@ const STEP_ICONS = { start: Unlock, remind: Bell, bill: CreditCard };
 export function UpsellSheet() {
   const [plan, setPlan] = useState("year");
   const [busy, setBusy] = useState(null);
+  /**
+   * Mesazhi i gabimit, dhe VENDI ku duhet parë.
+   *
+   * ⚠️  DERI MË 10 DHJETOR 2026 KISHTE VETËM NJË VEND: lart, poshtë planeve.
+   *
+   *     Kjo e bënte butonin e fundit të fletës të dukej i vdekur. "Rikthe një
+   *     blerje të mëparshme" rri rreth 500 piksela më poshtë; kush e shtypte
+   *     shihte tekstin të ndërronte në "Duke kërkuar…" dhe të kthehej — dhe
+   *     asgjë tjetër, sepse përgjigjja shkruhej jashtë ekranit. Google Play e
+   *     refuzoi `versionCode 7` nën "Broken Functionality": «App contains
+   *     icon(s) or button(s) that are not responsive or do not return
+   *     content.»
+   *
+   *     Tani mesazhi del ngjitur me veprimin që e nxori. `spot` është çelësi:
+   *     'plan' për dy butonat e blerjes, 'promo' për kodin, 'restore' për
+   *     rikthimin.
+   */
   const [notice, setNotice] = useState(null);
+  const [noticeSpot, setNoticeSpot] = useState("plan");
   const { closeUpsell } = useNavigation();
   const [code, setCode] = useState("");
   const {
@@ -46,6 +99,18 @@ export function UpsellSheet() {
    *     ndërron me arkën, dhe mbyllja vjen vetëm pasi Stripe e konfirmon.
    */
   const [arka, setArka] = useState(null);
+
+  /**
+   * Shkruan mesazhin dhe e vendos pranë veprimit që e nxori.
+   *
+   * @param {"plan"|"promo"|"restore"} spot ku duhet parë
+   * @param {string} text çfarë thotë
+   */
+  const njofto = (spot, text) => {
+    setNoticeSpot(spot);
+    setNotice(text);
+  };
+
 
   /*
    * Kutia e kodit shfaqet VETËM brenda dritares së fushatës.
@@ -91,7 +156,7 @@ export function UpsellSheet() {
 
     if (result?.clientSecret) setArka(result);
     else if (result?.ok) closeUpsell();
-    else setNotice(result?.error ?? "Blerja nuk përfundoi. Provo sërish.");
+    else njofto("plan", result?.error ?? "Blerja nuk përfundoi. Provo sërish.");
   };
 
   /**
@@ -111,7 +176,7 @@ export function UpsellSheet() {
 
     if (result?.clientSecret) setArka(result);
     else if (result?.ok) closeUpsell();
-    else setNotice(result?.error ?? "Pagesa nuk përfundoi. Provo sërish.");
+    else njofto("plan", result?.error ?? "Pagesa nuk përfundoi. Provo sërish.");
   };
 
   const aktivizoKodin = async () => {
@@ -122,7 +187,7 @@ export function UpsellSheet() {
     setBusy(null);
 
     if (result?.ok) closeUpsell();
-    else setNotice(result?.error ?? "Kodi nuk u pranua.");
+    else njofto("promo", result?.error ?? "Kodi nuk u pranua.");
   };
 
   const restore = async () => {
@@ -133,7 +198,7 @@ export function UpsellSheet() {
     setBusy(null);
 
     if (result?.ok) closeUpsell();
-    else setNotice(result?.reason ?? "Nuk u gjet asnjë abonim për këtë llogari.");
+    else njofto("restore", result?.reason ?? "Nuk u gjet asnjë abonim për këtë llogari.");
   };
 
   /*
@@ -232,24 +297,7 @@ export function UpsellSheet() {
           ))}
         </div>
 
-        {notice && (
-          <div
-            role="alert"
-            style={{
-              display: "flex",
-              alignItems: "center",
-              gap: 8,
-              background: "rgba(255,90,110,0.10)",
-              border: `1px solid ${T.live}55`,
-              borderRadius: radii.md,
-              padding: "10px 12px",
-              marginBottom: 12,
-            }}
-          >
-            <AlertCircle size={15} color={T.live} style={{ flexShrink: 0 }} />
-            <span style={{ color: T.ink, fontSize: 12.5, lineHeight: 1.45 }}>{notice}</span>
-          </div>
-        )}
+        {notice && noticeSpot === "plan" && <Njoftim text={notice} />}
 
         {/*
           DY RRUGË, jo një (kërkesë e klientes, 8 tetor 2026).
@@ -362,6 +410,7 @@ export function UpsellSheet() {
                 {busy === "promo" ? "Pritni…" : "Aktivizo"}
               </button>
             </div>
+            {notice && noticeSpot === "promo" && <Njoftim text={notice} />}
           </div>
         )}
 
@@ -411,6 +460,11 @@ export function UpsellSheet() {
         >
           {busy === "restore" ? "Duke kërkuar…" : "Rikthe një blerje të mëparshme"}
         </button>
+
+        {/* ⚠️  KËTU, JO LART. Ky buton rri te fundi i një flete që shkon me
+               rrëshqitje; përgjigjja e tij duhet të lindë aty ku ra gishti.
+               Shih `noticeSpot`. */}
+        {notice && noticeSpot === "restore" && <Njoftim text={notice} />}
 
         <button
           onClick={closeUpsell}

@@ -1,4 +1,4 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { DEFAULT_TAB, TABS } from "../config/navigation.js";
 import { useNavigation } from "../store/NavigationContext.jsx";
 import { usePlayer } from "../store/PlayerContext.jsx";
@@ -39,12 +39,32 @@ import { usePlayer } from "../store/PlayerContext.jsx";
  *     shkohet te skeda e parë. Pra nga Profili duhen dy shtypje për të dalë,
  *     jo një — sa për të mos ikur pa dashje.
  *
+ * ⚠️  DËGJUESI REGJISTROHET NJË HERË TË VETME, DHE KJO U NDREQ MË 10 DHJETOR.
+ *
+ *     Versioni i parë e kishte `[nav, player]` te varësitë e efektit: çdo
+ *     ndërrim skede, çdo fletë e hapur dhe çdo meditim i nisur e shkulte
+ *     dëgjuesin dhe e vinte prapë. `App.addListener` kalon nga ura JS↔native
+ *     dhe nuk kthehet në të njëjtin çast — pra midis heqjes dhe vendosjes
+ *     mbetej një e çarë prej disa milisekondash ku butoni nuk dëgjohej nga
+ *     askush, dhe një shtypje pikërisht atëherë e mbyllte aplikacionin.
+ *
+ *     Tani efekti ka varësi bosh dhe gjendja lexohet nga `gjendja.current`,
+ *     e cila rifreskohet te çdo render. Dëgjuesi jeton sa vetë aplikacioni.
+ *
  * Dëgjuesi punon vetëm te Android-i; te iOS-i butoni nuk ekziston, dhe te
  * shfletuesi `Capacitor.isNativePlatform()` kthen `false`.
  */
 export function useBackButton() {
   const nav = useNavigation();
   const player = usePlayer();
+
+  /* E freskët pas çdo render-i; dëgjuesi lexon prej saj, jo nga mbyllja e tij.
+     Shkrimi bëhet te një efekt pa varësi — gjatë render-it nuk lejohet, dhe
+     as nuk duhet: butoni shtypet gjithmonë pasi ekrani është vizatuar. */
+  const gjendja = useRef({ nav, player });
+  useEffect(() => {
+    gjendja.current = { nav, player };
+  });
 
   useEffect(() => {
     if (!window.Capacitor?.isNativePlatform?.()) return;
@@ -54,6 +74,7 @@ export function useBackButton() {
 
     /** @returns {boolean} `true` nëse u hoq një shtresë, `false` te rrënja. */
     const njeHapPas = () => {
+      const { nav, player } = gjendja.current;
       const { overlay } = nav;
 
       /* Shtresat mbi ekran, nga më e larta te më e ulëta. */
@@ -94,5 +115,5 @@ export function useBackButton() {
       hequr = true;
       shkeputje?.remove();
     };
-  }, [nav, player]);
+  }, []);
 }
