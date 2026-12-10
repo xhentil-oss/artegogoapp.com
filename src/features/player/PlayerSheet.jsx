@@ -43,10 +43,23 @@ export function PlayerSheet({ sequence }) {
   const { openUpsell } = useNavigation();
   useBodyScrollLock();
 
-  /* Të dyja listat i takojnë meditimit që po luhet tani, jo gjithë seancës. */
+  /* Të preferuarat i takojnë meditimit që po luhet tani, jo gjithë seancës. */
   const currentId = engine.current?.id;
   const favorite = currentId ? isFavorite(currentId) : false;
-  const downloaded = currentId ? isDownloaded(currentId) : false;
+
+  /*
+   * SHKARKIMI, PËRKUNDRAZI, I TAKON GJITHË SEANCËS (10 dhjetor 2026).
+   *
+   * ⚠️  Më parë prekte vetëm hapin që po luhej. Pasoja dukej te një krijim:
+   *     "Hapi 1 nga 2", shtypje e shigjetës, dhe te "Të shkarkuarat" dilte
+   *     një meditim i vetëm me emrin e tij nga katalogu — jo krijimi me
+   *     emrin që i kishte vënë përdoruesi, dhe gjysma e seancës mbetej pa u
+   *     ruajtur. Kush e dëgjonte pa internet mbetej në mes.
+   *
+   *     Për një meditim të vetëm asgjë nuk ndryshon: sekuenca ka një hap.
+   */
+  const tracks = (sequence ?? []).filter((item) => item?.id);
+  const downloaded = tracks.length > 0 && tracks.every((item) => isDownloaded(item.id));
 
   const meta = intentMeta(engine.current?.intent);
   const Icon = meta.icon;
@@ -153,11 +166,13 @@ export function PlayerSheet({ sequence }) {
    *     shkarkuar" që nuk ekzistonte askund në pajisje.
    */
   const download = async () => {
-    if (!engine.current || downloading) return;
+    if (tracks.length === 0 || downloading) return;
 
     if (downloaded) {
-      await removeOffline(currentId);
-      toggleDownload(currentId);
+      for (const item of tracks) {
+        await removeOffline(item.id);
+        toggleDownload(item.id);
+      }
       say("Hequr nga të shkarkuarat");
       return;
     }
@@ -174,26 +189,47 @@ export function PlayerSheet({ sequence }) {
      *     dhjetëra sekonda gjatë të cilave asgjë nuk ndryshonte në ekran.
      *     Klientja shtypi dhe pa "asgjë" (16 nëntor 2026) — butoni po punonte,
      *     por heshturazi.
+     *
+     * ⚠️  Me disa hapa, numri i hapit hyn te mesazhi. Një seancë 20-minutëshe
+     *     me tre meditime do të rrinte gjatë te "85%" tri herë rresht, dhe
+     *     përdoruesi s'do ta dinte nëse ka ngecur apo po ecën.
      */
     setDownloading(true);
-    say("Po ruhet në aplikacion…", 600000);
 
-    let result;
-    try {
-      result = await storeOffline(engine.current, (percent, bytes) => {
-        const mb = Math.round(bytes / 1048576);
-        say(`Po ruhet në aplikacion… ${percent}%${mb ? ` (${mb}MB)` : ""}`, 600000);
-      });
-    } catch (err) {
-      /* Asnjë rrugë nuk mbetet e heshtur: edhe një përjashtim i papritur
-         shkruhet në ekran, përndryshe butoni duket i prishur pa asnjë shenjë. */
-      result = { ok: false, reason: null, detail: String(err?.message ?? err) };
+    let result = { ok: true };
+    for (let i = 0; i < tracks.length; i += 1) {
+      const hapi = tracks.length > 1 ? `Hapi ${i + 1}/${tracks.length} · ` : "";
+      say(`${hapi}Po ruhet në aplikacion…`, 600000);
+
+      try {
+        result = await storeOffline(tracks[i], (percent, bytes) => {
+          const mb = Math.round(bytes / 1048576);
+          say(`${hapi}Po ruhet në aplikacion… ${percent}%${mb ? ` (${mb}MB)` : ""}`, 600000);
+        });
+      } catch (err) {
+        /* Asnjë rrugë nuk mbetet e heshtur: edhe një përjashtim i papritur
+           shkruhet në ekran, përndryshe butoni duket i prishur pa asnjë shenjë. */
+        result = { ok: false, reason: null, detail: String(err?.message ?? err) };
+      }
+
+      /*
+       * ⚠️  Hapi i ruajtur shënohet VETVETIU, edhe nëse i radhës dështon.
+       *
+       *     Ndryshe, interneti i këputur te hapi i tretë do t'i hidhte poshtë
+       *     dy të parët që ndodhen vërtet te pajisja — dhe riprovimi do t'i
+       *     shkarkonte sërish nga e para.
+       */
+      if (!result.ok) break;
+      if (!isDownloaded(tracks[i].id)) toggleDownload(tracks[i].id);
     }
     setDownloading(false);
 
     if (result.ok) {
-      toggleDownload(currentId);
-      say("U ruajt në aplikacion — dëgjohet edhe pa internet");
+      say(
+        tracks.length > 1
+          ? "Seanca u ruajt e plotë — dëgjohet edhe pa internet"
+          : "U ruajt në aplikacion — dëgjohet edhe pa internet"
+      );
       return;
     }
     /* 402 nga serveri nuk është gabim për t'u treguar — është ftesë. */
@@ -296,7 +332,15 @@ export function PlayerSheet({ sequence }) {
         <div style={{ display: "flex", gap: 14 }}>
           <OutlineCircle
             onClick={download}
-            label={downloading ? "Po shkarkohet…" : downloaded ? "Hiq nga të shkarkuarat" : "Shkarko"}
+            label={
+              downloading
+                ? "Po shkarkohet…"
+                : downloaded
+                  ? "Hiq nga të shkarkuarat"
+                  : tracks.length > 1
+                    ? `Shkarko seancën · ${tracks.length} meditime`
+                    : "Shkarko"
+            }
             active={downloaded}
           >
             {downloading ? (

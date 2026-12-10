@@ -15,7 +15,8 @@ import { CoverArt } from "../../components/art/CoverArt.jsx";
  * nuk ndihmon askënd.
  */
 export function UserCollections() {
-  const { savedSessions, removeSession, favoriteItems, downloadedItems } = useCollections();
+  const { savedSessions, removeSession, favoriteItems, downloadedItems, downloadedSessions } =
+    useCollections();
   const { playItems, isLocked } = usePlayback();
 
   /*
@@ -30,8 +31,9 @@ export function UserCollections() {
    *     ri-abonohet i gjen aty — fshirja do të ishte dënim, jo mbrojtje.
    */
 
+  const downloadedCount = downloadedItems.length + downloadedSessions.length;
   const nothing =
-    savedSessions.length === 0 && favoriteItems.length === 0 && downloadedItems.length === 0;
+    savedSessions.length === 0 && favoriteItems.length === 0 && downloadedCount === 0;
 
   if (nothing) {
     /*
@@ -103,10 +105,31 @@ export function UserCollections() {
         </>
       )}
 
-      {downloadedItems.length > 0 && (
+      {downloadedCount > 0 && (
         <>
-          <SectionHead flush title="Të" accent="shkarkuarat" hint={`${downloadedItems.length}`} />
+          <SectionHead flush title="Të" accent="shkarkuarat" hint={`${downloadedCount}`} />
           <List>
+            {/*
+              * Krijimet e shkarkuara rrinë të parat, me emrin që u vuri
+              * përdoruesi.
+              *
+              * ⚠️  Shfaqen edhe këtu edhe te "Të krijuara", me qëllim: njëra
+              *     listë thotë ÇFARË ke ndërtuar, tjetra ÇFARË dëgjohet pa
+              *     internet. Njësoj si një meditim i preferuar dhe i
+              *     shkarkuar, që prej kohësh del te të dyja.
+              */}
+            {downloadedSessions.map((session) => (
+              <Item
+                key={`seanca-${session.id}`}
+                label="Seanca jote"
+                title={session.name}
+                meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa`}
+                intent={session.blocks[0]?.intent}
+                locked={session.blocks.some(isLocked)}
+                onPlay={() => playItems(session.blocks)}
+              />
+            ))}
+
             {downloadedItems.map((item) => (
               <Item
                 key={item.id}

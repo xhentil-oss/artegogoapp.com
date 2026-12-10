@@ -91,6 +91,29 @@ export function CollectionsProvider({ children }) {
   const favoriteItems = useMemo(() => findMeditations(Object.keys(favorites.data)), [favorites.data]);
   const downloadedItems = useMemo(() => findMeditations(Object.keys(downloads.data)), [downloads.data]);
 
+  /**
+   * Krijimet e shkarkuara — ato te "Të krijuara" që i kanë TË GJITHA
+   * meditimet te pajisja.
+   *
+   * ⚠️  NXIRRET, NUK RUHET (10 dhjetor 2026). Një flamur i vetin do të duhej
+   *     mbajtur në hap me `downloads` nga të dyja anët: hiq një meditim nga
+   *     të shkarkuarat dhe krijimi do të mbetej i shënuar "i shkarkuar"
+   *     ndërsa gjysma e tij s'është më te pajisja. Kështu e vërteta është
+   *     vetëm një, dhe krijimi del e hyn vetë te lista.
+   *
+   * ⚠️  Kërkohen TË GJITHË hapat, jo një. Një seancë dy-meditimëshe me një
+   *     hap të ruajtur nuk dëgjohet dot pa internet — pra "e shkarkuar" do
+   *     të ishte premtim i rremë pikërisht atje ku premtimi matet.
+   */
+  const downloadedSessions = useMemo(
+    () =>
+      savedSessions.filter(
+        (session) =>
+          session.blocks.length > 0 && session.blocks.every((b) => downloads.data[b.id])
+      ),
+    [savedSessions, downloads.data]
+  );
+
   const value = useMemo(
     () => ({
       isFavorite,
@@ -99,6 +122,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       downloadedItems,
+      downloadedSessions,
       savedSessions,
       saveSession,
       removeSession,
@@ -110,6 +134,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       downloadedItems,
+      downloadedSessions,
       savedSessions,
       saveSession,
       removeSession,
