@@ -363,6 +363,50 @@ export async function refreshLive() {
   return fresh;
 }
 
+/*
+ * ═══ SERITË E KURUARA ═══
+ *
+ * "Meditime të kuruara" te skeda "Programe". Më parë ishin një listë e
+ * shkruar me dorë te `data/catalog.js`; tani vijnë nga databaza dhe i krijon
+ * paneli, pa prekur kodin dhe pa AAB të ri.
+ */
+let serverSeries = null;
+
+export const seriesFromServer = () => serverSeries;
+
+/**
+ * Rreshti i serverit → forma që njeh `contentRepository`.
+ *
+ * ⚠️  `ids`, jo `titles`. Te databaza seria dhe meditimet rrinë bashkë, ndaj
+ *     çelësi i huaj është i sigurt; `titles` mbetet vetëm te seria lokale e
+ *     `data/catalog.js`, e cila shkruhej para se id-të të njiheshin.
+ *     `seriesTracks` i kupton të dyja.
+ */
+function toSeries(row) {
+  return {
+    id: row.id,
+    title: row.title,
+    intent: row.intent ?? "calm",
+    cover: row.cover_url ?? null,
+    ids: Array.isArray(row.items) ? row.items : [],
+  };
+}
+
+async function fetchSeries() {
+  const rows = await api.get("/content/series", { auth: false });
+  return Array.isArray(rows) ? rows.map(toSeries) : null;
+}
+
+/** Rilexon seritë — pas çdo ndryshimi te paneli. */
+export async function refreshSeries() {
+  const fresh = await fetchSeries().catch(() => null);
+  if (fresh) {
+    serverSeries = fresh;
+    commitCatalog(lastResult);
+  }
+  return fresh;
+}
+
 /** Kur u lexua feed-i i fundit — për `refreshFeedIfStale`. */
 let feedReadAt = 0;
 
@@ -443,16 +487,18 @@ export async function hydrateCatalog() {
      * Programet merren paralelisht, dhe dështimi i tyre NUK e prish katalogun:
      * pa meditime aplikacioni s'ka çfarë të tregojë, pa programe ka.
      */
-    const [rows, programs, blocks, feed, live] = await Promise.all([
+    const [rows, programs, blocks, feed, live, series] = await Promise.all([
       fetchAllMeditations(),
       fetchPrograms().catch(() => null),
       fetchBlocks().catch(() => null),
       fetchFeed().catch(() => null),
       fetchLive().catch(() => null),
+      fetchSeries().catch(() => null),
     ]);
     serverPrograms = programs;
     serverFeed = feed;
     serverLive = live;
+    serverSeries = series;
     if (feed) feedReadAt = Date.now();
     if (blocks) replaceBlocks(blocks);
 

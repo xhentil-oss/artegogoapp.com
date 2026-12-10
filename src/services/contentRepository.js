@@ -11,7 +11,7 @@ import { SLOT_POOLS } from "../data/slotPools.js";
 import { SERIES, PROGRAMS, SHORTS, SOUNDSCAPES, LIVE_SESSIONS } from "../data/catalog.js";
 import { LIFE_AREAS, ALL_AREAS } from "../data/lifeAreas.js";
 import { adminState } from "./adminStore.js";
-import { feedFromServer, liveFromServer, programsFromServer } from "./catalog.js";
+import { feedFromServer, liveFromServer, programsFromServer, seriesFromServer } from "./catalog.js";
 import { RHYTHM_ORDER } from "../data/dailyRhythmOrder.js";
 import {
   MEDITATIONS,
@@ -405,46 +405,50 @@ export const programsByLifeArea = (areaId) => {
 
 /* ---------- vitrina ---------- */
 /**
- * Seritë e kuruara — të admin-it të parat, pastaj ajo bazë.
+ * Seritë e kuruara — "Meditime të kuruara".
  *
- * ⚠️  Seritë pa asnjë meditim NUK shfaqen. Pa këtë filtër, kartela do të
- *     dilte sapo të shtypej "Krijo serinë" — bosh, dhe prekja e saj do të
- *     binte te kthimi i fundit (hapja e kategorisë). Një kartelë që premton
- *     një seancë dhe hap diçka tjetër është defekt; këtu seria shfaqet sapo
- *     të marrë meditimin e parë.
+ * ⚠️  Serveri është burimi kur përgjigjet; `SERIES` lokale mbeten fallback
+ *     VETËM kur nuk lexohet fare. I njëjti rregull si te sesionet live, dhe
+ *     për të njëjtën arsye: po të bashkoheshin, "Meditim për gjumë" do të
+ *     shfaqej dy herë — një herë me id të databazës, një herë me `s1`.
  *
- * ⚠️  `sub` llogaritet këtu, nuk ruhet. Numri dhe minutat duhet të ndjekin
- *     katalogun: një meditim i hequr ose i zgjatur te databaza do ta linte
- *     një tekst të ruajtur gënjeshtar.
+ * ⚠️  `sub` ("4 MEDITIME · 34 MIN") llogaritet këtu, nuk ruhet. Numri dhe
+ *     minutat duhet të ndjekin katalogun: një meditim i hequr ose i zgjatur
+ *     te databaza do ta linte një tekst të ruajtur gënjeshtar.
  */
-export const listSeries = () => [
-  ...adminState().series.filter((s) => (s.titles?.length ?? 0) > 0).map(withSeriesSub),
-  ...SERIES,
-];
+export const listSeries = () => (seriesFromServer() ?? SERIES).map(withSeriesSub);
 
 function withSeriesSub(series) {
   const tracks = seriesTracks(series);
-  /* Para se katalogu të vijë nga serveri asnjë titull nuk gjendet; atëherë
-     numërohen titujt e ruajtur, që kartela të mos shkruajë "0 MEDITIME". */
-  const count = tracks.length || series.titles.length;
+  /* Para se katalogu të mbërrijë, asnjë zë nuk gjendet dot; atëherë
+     numërohet lista e ruajtur, që kartela të mos shkruajë "0 MEDITIME". */
+  const count = tracks.length || series.ids?.length || series.titles?.length || 0;
   const minutes = tracks.reduce((sum, m) => sum + (m.dur ?? 0), 0);
   const emri = count === 1 ? "MEDITIM" : "MEDITIME";
   return { ...series, sub: minutes > 0 ? `${count} ${emri} · ${minutes} MIN` : `${count} ${emri}` };
 }
 
 /**
- * Meditimet e një serie, sipas titujve të shkruar te `data/catalog.js`.
+ * Meditimet e një serie, sipas radhës.
  *
- * ⚠️  Krahasimi bëhet pa hapësira anash dhe pa dallim shkronje të madhe/vogël
- *     — njësoj si te `domain/journey.js`. Lista shkruhet me dorë, dhe një
- *     hapësirë e tepërt nuk duhet ta zbrazë seancën.
+ * ⚠️  DY FORMA, me qëllim. Seritë e databazës mbajnë `ids` — atje çelësi i
+ *     huaj e garanton lidhjen, dhe një meditim i riemërtuar nuk humbet.
+ *     Seria lokale e `data/catalog.js` mban `titles`, sepse u shkrua para se
+ *     id-të e serverit të ekzistonin; ajo mbetet vetëm fallback.
  *
- * ⚠️  Titujt që nuk gjenden thjesht hiqen. Para se katalogu të lexohet nga
- *     serveri, `MEDITATIONS` mban vetëm fallback-un lokal — i cili nuk i ka
- *     këta tituj — dhe kthehet listë bosh. Thirrësi e trajton atë rast; një
- *     `null` në mes të sekuencës do ta rrëzonte player-in.
+ * ⚠️  Zërat që nuk gjenden thjesht hiqen. Para se katalogu të lexohet nga
+ *     serveri, `MEDITATIONS` mban vetëm fallback-un lokal dhe kthehet listë
+ *     bosh. Thirrësi e trajton atë rast; një `null` në mes të sekuencës do ta
+ *     rrëzonte player-in.
  */
 export const seriesTracks = (series) => {
+  if (series?.ids?.length) {
+    const byId = new Map(MEDITATIONS.map((m) => [m.id, m]));
+    return series.ids.map((id) => byId.get(id)).filter(Boolean);
+  }
+
+  /* Krahasimi pa hapësira anash dhe pa dallim shkronje të madhe/vogël —
+     njësoj si te `domain/journey.js`. */
   const titles = series?.titles ?? [];
   const byTitle = new Map(
     MEDITATIONS.map((m) => [(m.title ?? "").trim().toLowerCase(), m])

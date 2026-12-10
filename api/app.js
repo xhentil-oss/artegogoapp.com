@@ -39,6 +39,7 @@ const community = optional("./src/routes/community");
 const users = optional("./src/routes/users");
 const media = optional("./src/routes/media");
 const live = optional("./src/routes/live");
+const series = optional("./src/routes/series");
 
 /**
  * API-JA E ARTE GOGO-S
@@ -179,8 +180,11 @@ if (community) api.use("/admin", community.adminRoutes);
 if (users) api.use("/admin", users.adminRoutes);
 if (media) api.use("/admin", media.adminRoutes);
 if (live) api.use("/admin", live.adminRoutes);
+if (series) api.use("/admin", series.adminRoutes);
 /* Kartelat e sesioneve live lexohen nga të gjithë — nën `/content`, si feed-i. */
 if (live) api.use("/content", live.publicRoutes);
+/* Seritë e kuruara — lexohen nga të gjithë, shkruhen vetëm nga admini. */
+if (series) api.use("/content", series.publicRoutes);
 api.use(notify.publicRoutes);
 if (pushRoutes) api.use(pushRoutes.publicRoutes);
 api.use("/audio", audioRoutes);

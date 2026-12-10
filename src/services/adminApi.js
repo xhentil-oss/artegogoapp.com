@@ -1,5 +1,5 @@
 import { api, upload } from "./api.js";
-import { refreshFeed, refreshLive } from "./catalog.js";
+import { refreshFeed, refreshLive, refreshSeries } from "./catalog.js";
 import { isDatabaseId } from "../lib/ids.js";
 
 /**
@@ -205,6 +205,75 @@ export async function deleteLiveSession(id) {
   try {
     await api.del(`/admin/live/${encodeURIComponent(id)}`);
     await refreshLive();
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Fshirja dështoi." };
+  }
+}
+
+/* ─────────────── seritë e kuruara ─────────────── */
+
+/**
+ * SERITË E KURUARA — "Meditime të kuruara"
+ *
+ * Çdo shkrim ndiqet nga `refreshSeries()`, që kartelat te skeda "Programe" të
+ * tregojnë menjëherë gjendjen e vërtetë të databazës — jo atë që pret paneli
+ * se u ruajt.
+ *
+ * ⚠️  Lista për panelin lexohet nga `/admin/series`, jo nga `/content/series`:
+ *     rruga publike i fsheh seritë pa asnjë meditim, dhe pikërisht ato duhet
+ *     t'i shohë admini — një seri sapo e krijuar është bosh deri sa t'i shtojë
+ *     meditimin e parë.
+ */
+export async function fetchSeriesAdmin() {
+  try {
+    return { ok: true, items: (await api.get("/admin/series")) ?? [] };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Seritë nuk u lexuan dot." };
+  }
+}
+
+export async function createSeries(body) {
+  try {
+    const series = await api.post("/admin/series", body);
+    await refreshSeries();
+    return { ok: true, series };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Seria nuk u ruajt." };
+  }
+}
+
+export async function updateSeries(id, patch) {
+  try {
+    const series = await api.put(`/admin/series/${encodeURIComponent(id)}`, patch);
+    await refreshSeries();
+    return { ok: true, series };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ndryshimi nuk u ruajt." };
+  }
+}
+
+/**
+ * Zëvendëson të gjithë zërat e një serie, sipas rendit.
+ *
+ * ⚠️  Dërgohet lista e PLOTË, jo një shtim i vetëm. Rendi është përmbajtje te
+ *     një seancë, dhe veprimet e pjesshme do ta linin të përzier kur dy
+ *     ndryshime ndjekin njëri-tjetrin shpejt.
+ */
+export async function setSeriesItems(id, items) {
+  try {
+    const series = await api.put(`/admin/series/${encodeURIComponent(id)}/items`, { items });
+    await refreshSeries();
+    return { ok: true, series };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Meditimet nuk u ruajtën." };
+  }
+}
+
+export async function deleteSeries(id) {
+  try {
+    await api.del(`/admin/series/${encodeURIComponent(id)}`);
+    await refreshSeries();
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Fshirja dështoi." };

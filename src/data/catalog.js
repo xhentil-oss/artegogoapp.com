@@ -11,9 +11,17 @@
  *     listave që skeda "Bibliotekë" i jep tashmë. Klientja i hoqi (17 nëntor
  *     2026) dhe la një të vetme, me meditimet e zgjedhura prej saj.
  *
- * ⚠️  `titles`, jo id — si te `data/programDays.js`. Meditimet vijnë nga
- *     serveri me id të databazës; id-të lokale do ta zbraznin seancën sapo
- *     katalogu të lexohej vërtet.
+ * ⚠️  TANI VETËM FALLBACK (9 dhjetor 2026).
+ *
+ *     Seritë jetojnë te `curated_series` dhe i krijon paneli i admin-it —
+ *     shih `mysql/126_serite_e_kuruara.sql`. Kjo listë përdoret VETËM kur
+ *     serveri nuk lexohet fare; `contentRepository.listSeries()` i jep
+ *     përparësi atij. Po të bashkoheshin, "Meditim për gjumë" do të dilte dy
+ *     herë — një herë me id të databazës, një herë me `s1`.
+ *
+ * ⚠️  `titles`, jo id — si te `data/programDays.js`. Këtu id-të e databazës
+ *     nuk njihen, ndaj lidhja bëhet me titull; seritë e serverit, përkundrazi,
+ *     mbajnë `ids`, sepse atje çelësi i huaj e garanton lidhjen.
  */
 export const SERIES = [
   {

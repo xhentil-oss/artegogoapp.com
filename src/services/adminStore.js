@@ -20,13 +20,6 @@ import { hidePost, publishPost } from "./adminApi.js";
 const EMPTY = {
   /** Programe të krijuara nga admin-i. */
   programs: [],
-  /**
-   * Seri të kuruara ("Meditime të kuruara") të krijuara nga admin-i.
-   *
-   * ⚠️  Mbajnë TITUJ meditimesh, jo id — si `SERIES` te `data/catalog.js`.
-   *     Shih `features/admin/tabs/SeriesTab.jsx` për arsyen.
-   */
-  series: [],
   /** Postime komuniteti, me meditim të bashkangjitur. */
   posts: [],
   /** Transmetime Live të planifikuara. */

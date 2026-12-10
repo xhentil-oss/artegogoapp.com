@@ -1,114 +1,176 @@
-import { useState } from "react";
-import { ChevronDown, ChevronUp, Plus, Trash2 } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { ChevronDown, ChevronUp, Loader2, Plus, Trash2 } from "lucide-react";
 import { T, radii } from "../../../theme/tokens.js";
-import { listIntentions, listMeditations, listSeries } from "../../../services/contentRepository.js";
-import { addTo, removeFrom, replaceIn } from "../../../services/adminStore.js";
-import { useAdminState } from "../../../hooks/useAdmin.js";
-import { nextId } from "../../../lib/id.js";
+import { sx } from "../../../theme/styles.js";
+import { listIntentions, listMeditations } from "../../../services/contentRepository.js";
+import {
+  createSeries,
+  deleteSeries,
+  fetchSeriesAdmin,
+  setSeriesItems,
+  updateSeries,
+} from "../../../services/adminApi.js";
 import { Empty, Field, Panel, PrimaryButton, Select, TextInput } from "../AdminUI.jsx";
 
 /**
- * KRIJIM I SERIVE TË KURUARA — "Meditime të kuruara" te skeda "Programe".
+ * SERITË E KURUARA (seksioni 11) — "Meditime të kuruara" te skeda "Programe".
  *
- * Një seri është një listë e radhitur meditimesh që luhen njëra pas tjetrës
- * me një prekje të vetme. Ndryshe nga një program, nuk ka ditë dhe nuk mban
- * progres: është thjesht një seancë e gatshme.
+ * Një seri është një listë e radhitur meditimesh që luhen me një prekje të
+ * vetme. Ndryshe nga një program, nuk ka ditë dhe nuk mban progres: është
+ * thjesht një seancë e gatshme.
  *
- * ⚠️  RUHEN TITUJT, JO ID-TË — ndryshe nga programet, dhe qëllimisht.
- *     `seriesTracks` te `services/contentRepository.js` i gjen meditimet
- *     sipas titullit, pikërisht siç bën për serinë bazë te `data/catalog.js`.
- *     Po të ruanim id-të e databazës, një rimbushje e katalogut me id të reja
- *     do ta zbrazte serinë pa asnjë shenjë.
+ * ⚠️  SHKRUAN TE DATABAZA, JO TE `localStorage`.
  *
- * ⚠️  RUAJTJA ËSHTË LOKALE, në pajisjen e admin-it — njësoj si programet.
- *     Seria e krijuar këtu duket te "Programe" në këtë telefon, jo te
- *     përdoruesit e tjerë. Për atë duhet një tabelë te databaza dhe një rrugë
- *     te `api/`, si te postimet dhe Live.
+ *     Programet ruhen ende lokalisht, pra i sheh vetëm shfletuesi që i
+ *     shkroi. Seritë jo: ato janë përmbajtje redaksionale për përdoruesit,
+ *     dhe një seri që e sheh vetëm admini nuk ka kuptim. Shkojnë te
+ *     `curated_series` dhe shfaqen te të gjithë pa AAB të ri.
+ *
+ * ⚠️  Zërat ruhen me ID meditimi. Titujt ndryshojnë te databaza; id-ja jo —
+ *     dhe një meditim i riemërtuar nuk duhet ta zbrazë serinë në heshtje.
  */
 export function SeriesTab() {
-  const admin = useAdminState();
-  const [editing, setEditing] = useState(null);
+  const [series, setSeries] = useState([]);
+  const [duke, setDuke] = useState(true);
+  const [gabimi, setGabimi] = useState(null);
+  const [hapur, setHapur] = useState(null);
 
-  const mine = admin.series;
-  /* Seritë bazë janë ato që mbeten pasi heqim të miat nga lista e plotë —
-     `listSeries` i bashkon të dyja, me të miat të parat. */
-  const baseCount = Math.max(0, listSeries().length - mine.filter((s) => s.titles.length > 0).length);
+  const [title, setTitle] = useState("");
+  const [intent, setIntent] = useState(listIntentions()[0].id);
 
-  const create = (series) => {
-    addTo("series", series);
-    setEditing(series.id);
+  const lexo = useCallback(async () => {
+    const result = await fetchSeriesAdmin();
+    setDuke(false);
+    if (result.ok) {
+      setSeries(result.items);
+      setGabimi(null);
+    } else setGabimi(result.error);
+  }, []);
+
+  /* Asnjë `setState` sinkron brenda efektit — `duke` nis i vërtetë dhe fiket
+     kur përgjigjja mbërrin. I njëjti model si te `LiveTab`. */
+  useEffect(() => {
+    let cancelled = false;
+    fetchSeriesAdmin().then((result) => {
+      if (cancelled) return;
+      setDuke(false);
+      if (result.ok) setSeries(result.items);
+      else setGabimi(result.error);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const ready = title.trim().length > 0;
+
+  const krijo = async () => {
+    if (!ready) return;
+    const result = await createSeries({ title: title.trim(), intent });
+    if (!result.ok) return setGabimi(result.error);
+
+    setTitle("");
+    setGabimi(null);
+    /* Hapet menjëherë: një seri pa meditime nuk shfaqet te përdoruesit, ndaj
+       hapi i dytë është pjesë e të njëjtës punë, jo një veprim i veçantë. */
+    setHapur(result.series?.id ?? null);
+    lexo();
+  };
+
+  /*
+   * Ruajtja e zërave është OPTIMISTE.
+   *
+   * ⚠️  Shigjetat lart/poshtë shtypen disa herë rresht. Po të pritej përgjigjja
+   *     e serverit para çdo rivizatimi, rreshti do të kërcente me vonesë dhe
+   *     shtypja e dytë do të nisej nga rendi i vjetër. Ekrani ndryshon
+   *     menjëherë; nëse serveri e refuzon, lista rilexohet dhe gabimi del.
+   */
+  const ruajZerat = async (id, items) => {
+    setSeries((prev) => prev.map((s) => (s.id === id ? { ...s, items } : s)));
+    const result = await setSeriesItems(id, items);
+    if (!result.ok) {
+      setGabimi(result.error);
+      lexo();
+    } else setGabimi(null);
+  };
+
+  const ruajKapakun = async (id, coverUrl) => {
+    const result = await updateSeries(id, { coverUrl });
+    if (!result.ok) return setGabimi(result.error);
+    setGabimi(null);
+    lexo();
+  };
+
+  const fshi = async (id) => {
+    const result = await deleteSeries(id);
+    if (!result.ok) return setGabimi(result.error);
+    lexo();
   };
 
   return (
     <>
       <Panel
-        title="Meditime të kuruara"
-        note={`${mine.length} të krijuara nga ti · ${baseCount} bazë. Një seri shfaqet te skeda "Programe" sapo të marrë meditimin e parë.`}
+        title="Seri e re"
+        note='Shfaqet te skeda "Programe" → "Meditime të kuruara", për të gjithë përdoruesit — sapo të marrë meditimin e parë.'
       >
-        <NewSeriesForm onCreate={create} />
+        <Field label="Titulli">
+          <TextInput
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="p.sh. Meditim për mëngjes"
+            aria-label="Titulli i serisë"
+          />
+        </Field>
+
+        <Field label="Qëllimi" hint="ngjyra e kartelës">
+          <Select
+            value={intent}
+            onChange={(e) => setIntent(e.target.value)}
+            options={listIntentions()}
+            aria-label="Qëllimi i serisë"
+          />
+        </Field>
+
+        <PrimaryButton onClick={krijo} disabled={!ready} style={{ width: "100%" }}>
+          <Plus size={15} /> Krijo serinë
+        </PrimaryButton>
       </Panel>
 
-      {mine.length === 0 && <Empty>Ende asnjë seri e krijuar.</Empty>}
+      {gabimi && (
+        <div
+          style={{
+            background: "#FDECEF",
+            border: `1px solid ${T.live}`,
+            borderRadius: radii.md,
+            padding: "10px 12px",
+            marginBottom: 14,
+            color: T.ink,
+            fontSize: 12.5,
+          }}
+        >
+          {gabimi}
+        </div>
+      )}
 
-      {mine.map((series) => (
+      {duke && series.length === 0 && (
+        <div style={{ ...sx.center, padding: 20 }}>
+          <Loader2 size={18} color={T.faint} className="ag-spin" />
+        </div>
+      )}
+
+      {!duke && series.length === 0 && <Empty>Ende asnjë seri e krijuar.</Empty>}
+
+      {series.map((s) => (
         <SeriesEditor
-          key={series.id}
-          series={series}
-          open={editing === series.id}
-          onToggle={() => setEditing(editing === series.id ? null : series.id)}
-          onRemove={() => removeFrom("series", series.id)}
+          key={s.id}
+          series={s}
+          open={hapur === s.id}
+          onToggle={() => setHapur(hapur === s.id ? null : s.id)}
+          onItems={(items) => ruajZerat(s.id, items)}
+          onCover={(url) => ruajKapakun(s.id, url)}
+          onRemove={() => fshi(s.id)}
         />
       ))}
-    </>
-  );
-}
-
-function NewSeriesForm({ onCreate }) {
-  const [title, setTitle] = useState("");
-  const [intent, setIntent] = useState(listIntentions()[0].id);
-
-  const ready = title.trim().length > 0;
-
-  const submit = () => {
-    if (!ready) return;
-    onCreate({
-      id: nextId("ser"),
-      /* Titulli i serisë shkruhet siç e shtyp klientja — kartela e vizaton me
-         shkronjën serif, jo me të mëdha si programet. */
-      title: title.trim(),
-      intent,
-      /* Kapaku zgjidhet më vonë, nga meditimet e vetë serisë: atëherë e dimë
-         se figura ekziston vërtet te serveri. Pa të, kartela merr gradientin
-         e qëllimit — jo një figurë të thyer. */
-      cover: null,
-      titles: [],
-    });
-    setTitle("");
-  };
-
-  return (
-    <>
-      <Field label="Titulli">
-        <TextInput
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="p.sh. Meditim për mëngjes"
-          aria-label="Titulli i serisë"
-        />
-      </Field>
-
-      <Field label="Qëllimi" hint="ngjyra e kartelës">
-        <Select
-          value={intent}
-          onChange={(e) => setIntent(e.target.value)}
-          options={listIntentions()}
-          aria-label="Qëllimi i serisë"
-        />
-      </Field>
-
-      <PrimaryButton onClick={submit} disabled={!ready} style={{ width: "100%" }}>
-        <Plus size={15} /> Krijo serinë
-      </PrimaryButton>
     </>
   );
 }
@@ -119,24 +181,37 @@ function NewSeriesForm({ onCreate }) {
  * Radha ka rëndësi: meditimet luhen pikërisht siç janë renditur këtu, ndaj
  * shigjetat lart/poshtë nuk janë zbukurim.
  */
-function SeriesEditor({ series, open, onToggle, onRemove }) {
+function SeriesEditor({ series, open, onToggle, onItems, onCover, onRemove }) {
   const meditations = listMeditations();
+  /*
+   * Fshirja në dy hapa, si te `LiveTab`: koshi rri ngjitur me veprimet e
+   * tjera dhe gishti nuk e ka luksin e miut. Pyetja rri aty ku është butoni
+   * — `window.confirm` te telefoni duket si njoftim i huaj — dhe tërhiqet
+   * vetë, që një prekje e rastësishme të mos e lërë të ngarkuar.
+   */
+  const [pyet, setPyet] = useState(false);
 
-  /* E njëjta krahasim si te `seriesTracks`: pa hapësira anash, pa dallim
-     shkronje të madhe/vogël. */
-  const byTitle = new Map(meditations.map((m) => [(m.title ?? "").trim().toLowerCase(), m]));
-  const chosen = series.titles.map((t) => byTitle.get(t.trim().toLowerCase()) ?? null);
+  const ids = series.items ?? [];
+  const byId = new Map(meditations.map((m) => [m.id, m]));
+  const chosen = ids.map((id) => byId.get(id) ?? null);
 
   const minutes = chosen.reduce((sum, m) => sum + (m?.dur ?? 0), 0);
   const covers = chosen.filter((m) => m?.cover);
 
-  const setTitles = (titles) => replaceIn("series", series.id, { titles });
-
   const move = (from, to) => {
-    if (to < 0 || to >= series.titles.length) return;
-    const next = [...series.titles];
+    if (to < 0 || to >= ids.length) return;
+    const next = [...ids];
     [next[from], next[to]] = [next[to], next[from]];
-    setTitles(next);
+    onItems(next);
+  };
+
+  const kerkoFshirjen = () => {
+    if (!pyet) {
+      setPyet(true);
+      setTimeout(() => setPyet(false), 4000);
+      return;
+    }
+    onRemove();
   };
 
   return (
@@ -164,19 +239,33 @@ function SeriesEditor({ series, open, onToggle, onRemove }) {
         >
           <div style={{ color: T.ink, fontSize: 14, fontWeight: 800 }}>{series.title}</div>
           <div style={{ color: T.sub, fontSize: 12, marginTop: 2 }}>
-            {series.titles.length === 0
+            {ids.length === 0
               ? "Pa meditime — ende e pashfaqur"
-              : `${series.titles.length} meditime${minutes > 0 ? ` · ${minutes} min` : ""}`}
+              : `${ids.length} meditime${minutes > 0 ? ` · ${minutes} min` : ""}`}
           </div>
         </button>
 
         <button
-          onClick={onRemove}
-          aria-label={`Fshi ${series.title}`}
+          onClick={kerkoFshirjen}
+          aria-label={pyet ? `Konfirmo fshirjen — ${series.title}` : `Fshi ${series.title}`}
           className="ag-press"
-          style={{ background: "none", border: "none", padding: 6, cursor: "pointer" }}
+          style={{
+            background: pyet ? T.live : "none",
+            color: "#fff",
+            border: "none",
+            borderRadius: radii.pill,
+            padding: pyet ? "6px 11px" : 6,
+            cursor: "pointer",
+            fontSize: 11.5,
+            fontWeight: 800,
+            flexShrink: 0,
+            display: "flex",
+            alignItems: "center",
+            gap: 5,
+          }}
         >
-          <Trash2 size={16} color={T.faint} />
+          <Trash2 size={15} color={pyet ? "#fff" : T.faint} />
+          {pyet && "Fshije"}
         </button>
       </div>
 
@@ -187,23 +276,22 @@ function SeriesEditor({ series, open, onToggle, onRemove }) {
               Meditimet · sipas radhës së luajtjes
             </div>
 
-            {series.titles.map((title, i) => (
+            {ids.map((id, i) => (
               <TrackRow
-                key={`${title}-${i}`}
+                key={`${id}-${i}`}
                 index={i}
-                title={title}
                 meditation={chosen[i]}
                 first={i === 0}
-                last={i === series.titles.length - 1}
+                last={i === ids.length - 1}
                 onUp={() => move(i, i - 1)}
                 onDown={() => move(i, i + 1)}
-                onRemove={() => setTitles(series.titles.filter((_, j) => j !== i))}
+                onRemove={() => onItems(ids.filter((_, j) => j !== i))}
               />
             ))}
 
             <select
               value=""
-              onChange={(e) => e.target.value && setTitles([...series.titles, e.target.value])}
+              onChange={(e) => e.target.value && onItems([...ids, e.target.value])}
               aria-label={`Shto meditim te ${series.title}`}
               style={{
                 width: "100%",
@@ -220,9 +308,9 @@ function SeriesEditor({ series, open, onToggle, onRemove }) {
             >
               <option value="">+ Shto meditim…</option>
               {meditations
-                .filter((m) => !series.titles.some((t) => t.trim().toLowerCase() === m.title.trim().toLowerCase()))
+                .filter((m) => !ids.includes(m.id))
                 .map((m) => (
-                  <option key={m.id} value={m.title}>
+                  <option key={m.id} value={m.id}>
                     {m.title} ({m.subTheme})
                   </option>
                 ))}
@@ -235,10 +323,13 @@ function SeriesEditor({ series, open, onToggle, onRemove }) {
            * lejonte një rrugë të gabuar, dhe kartela do të dilte bosh.
            */}
           <div style={{ marginTop: 10 }}>
-            <Field label="Kapaku" hint={covers.length === 0 ? "shto meditime me kopertinë" : "nga një meditim i serisë"}>
+            <Field
+              label="Kapaku"
+              hint={covers.length === 0 ? "shto meditime me kopertinë" : "nga një meditim i serisë"}
+            >
               <Select
-                value={series.cover ?? ""}
-                onChange={(e) => replaceIn("series", series.id, { cover: e.target.value || null })}
+                value={series.cover_url ?? ""}
+                onChange={(e) => onCover(e.target.value || null)}
                 placeholder="Pa kapak — gradienti i qëllimit"
                 options={covers.map((m) => ({ id: m.cover, label: m.title }))}
                 disabled={covers.length === 0}
@@ -255,12 +346,12 @@ function SeriesEditor({ series, open, onToggle, onRemove }) {
 /**
  * Një meditim i serisë.
  *
- * ⚠️  `meditation` mund të jetë `null`: titulli ruhet si tekst, dhe para se
- *     katalogu të lexohet nga serveri — ose nëse një meditim riemërtohet te
- *     databaza — nuk gjendet dot. Atëherë rreshti e thotë këtë hapur, në vend
- *     që të zhdukej pa gjurmë dhe seria të shkurtohej në heshtje.
+ * ⚠️  `meditation` mund të jetë `null`: ruhet id-ja, dhe para se katalogu të
+ *     lexohet nga serveri ajo nuk gjendet dot. Atëherë rreshti e thotë këtë
+ *     hapur, në vend që të zhdukej pa gjurmë dhe seria të dukej më e shkurtër
+ *     se ç'është vërtet.
  */
-function TrackRow({ index, title, meditation, first, last, onUp, onDown, onRemove }) {
+function TrackRow({ index, meditation, first, last, onUp, onDown, onRemove }) {
   const arrow = {
     background: "none",
     border: "none",
@@ -276,19 +367,18 @@ function TrackRow({ index, title, meditation, first, last, onUp, onDown, onRemov
       </span>
 
       <span style={{ flex: 1, minWidth: 0, color: meditation ? T.sub : T.faint, fontSize: 12.5 }}>
-        {title}
-        {meditation ? ` · ${meditation.dur}m` : " · nuk u gjet te katalogu"}
+        {meditation ? `${meditation.title} · ${meditation.dur}m` : "Meditim i panjohur te katalogu"}
       </span>
 
-      <button onClick={onUp} disabled={first} aria-label={`Ngjit ${title}`} style={arrow}>
+      <button onClick={onUp} disabled={first} aria-label={`Ngjit zërin ${index + 1}`} style={arrow}>
         <ChevronUp size={14} color={first ? T.line : T.faint} />
       </button>
-      <button onClick={onDown} disabled={last} aria-label={`Zbrit ${title}`} style={arrow}>
+      <button onClick={onDown} disabled={last} aria-label={`Zbrit zërin ${index + 1}`} style={arrow}>
         <ChevronDown size={14} color={last ? T.line : T.faint} />
       </button>
       <button
         onClick={onRemove}
-        aria-label={`Hiq ${title}`}
+        aria-label={`Hiq zërin ${index + 1}`}
         style={{ background: "none", border: "none", color: T.faint, fontSize: 11, cursor: "pointer" }}
       >
         Hiq
