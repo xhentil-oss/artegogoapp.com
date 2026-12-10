@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Bookmark, Check } from "lucide-react";
+import { Bookmark, Check, Download, Loader2 } from "lucide-react";
 import { T, fonts, onDark, radii } from "../../theme/tokens.js";
 import { sx } from "../../theme/styles.js";
 import { immersiveBackdrop } from "../../theme/gradients.js";
@@ -11,9 +11,11 @@ import { useSession } from "../../store/SessionContext.jsx";
 import { usePlayer } from "../../store/PlayerContext.jsx";
 import { useProgress } from "../../store/ProgressContext.jsx";
 import { useCollections } from "../../store/CollectionsContext.jsx";
+import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
 import { tingulliFitores } from "../../lib/sfx.js";
 import { StatRow } from "../../components/ui/Charts.jsx";
+import { useSequenceDownload } from "./useSequenceDownload.js";
 
 const CONFETTI_COUNT = 14;
 
@@ -150,7 +152,10 @@ export function CompletionSheet({ sequence }) {
               Mos e hiq sërish pa e pyetur atë.
         */}
         {completedSource === "builder" && sequence.length > 1 && (
-          <SaveSessionBox onSave={(sessionName) => saveSession(sessionName, sequence)} />
+          <SaveSessionBox
+            sequence={sequence}
+            onSave={(sessionName) => saveSession(sessionName, sequence)}
+          />
         )}
 
         <div style={{ color: onDark.primary, fontSize: 15, fontWeight: 600, marginBottom: 14 }}>Si u ndjeve?</div>
@@ -210,12 +215,44 @@ export function CompletionSheet({ sequence }) {
 /**
  * "Ruaje këtë meditim?" — shfaqet vetëm kur seanca vjen nga Ndërtuesi.
  * Pas ruajtjes shkon te Profili → "Të krijuara" dhe mund të luhet sërish.
+ *
+ * ⚠️  Pas emrit vjen SHKARKIMI, në të njëjtën kuti (10 dhjetor 2026).
+ *
+ *     Emri dhe shkarkimi janë i njëjti vendim i njeriut — "kjo seancë më
+ *     pëlqeu, dua ta mbaj" — por ishin në dy vende të largëta: emri këtu,
+ *     shkarkimi te shigjeta e player-it, që në këtë çast ka mbyllur. Kush e
+ *     emërtonte seancën dhe shtypte "Vazhdo" nuk e kishte më asnjë rrugë ta
+ *     shkarkonte pa e nisur seancën nga e para.
+ *
+ *     Butoni del VETËM pasi të jetë dhënë emri: hapat pa emër shkojnë te "Të
+ *     shkarkuarat" të copëtuar në emrat e katalogut, pikërisht ajo që u
+ *     ndreq më 10 dhjetor.
  */
-function SaveSessionBox({ onSave }) {
+function SaveSessionBox({ sequence, onSave }) {
   const [name, setName] = useState("");
-  const [done, setDone] = useState(false);
+  const [saved, setSaved] = useState(null);
+  const [flash, setFlash] = useState(null);
+  const { openUpsell } = useNavigation();
 
-  if (done) {
+  /* Fleta e përmbylljes nuk zhduket vetë; ora vetëm e fshin mesazhin. */
+  const flashTimer = useRef(null);
+  const say = (message, ms = 3200) => {
+    clearTimeout(flashTimer.current);
+    setFlash(message);
+    if (message) flashTimer.current = setTimeout(() => setFlash(null), ms);
+  };
+  useEffect(() => () => clearTimeout(flashTimer.current), []);
+
+  const tracks = (sequence ?? []).filter((item) => item?.id);
+  const { downloading, downloaded, shkarko } = useSequenceDownload(tracks, { say, openUpsell });
+
+  const save = () => {
+    if (!name.trim()) return;
+    onSave(name);
+    setSaved(name.trim());
+  };
+
+  if (saved) {
     return (
       <div
         style={{
@@ -224,23 +261,64 @@ function SaveSessionBox({ onSave }) {
           borderRadius: radii.lg,
           padding: "14px 16px",
           marginBottom: 24,
-          display: "flex",
-          alignItems: "center",
-          gap: 10,
-          color: "#fff",
-          fontSize: 14,
+          textAlign: "left",
         }}
       >
-        <Check size={17} /> U ruajt te Profili → Të krijuara
+        <div style={{ display: "flex", alignItems: "center", gap: 10, color: "#fff", fontSize: 14 }}>
+          <Check size={17} /> U ruajt te Profili → Të krijuara
+        </div>
+
+        <p style={{ color: onDark.secondary, fontSize: 12.5, margin: "10px 0 12px", lineHeight: 1.5 }}>
+          {downloaded
+            ? `«${saved}» ndodhet te Profili → Të shkarkuarat dhe dëgjohet edhe pa internet.`
+            : "Shkarkoje që ta dëgjosh edhe pa internet — del te Profili → Të shkarkuarat me këtë emër."}
+        </p>
+
+        <button
+          onClick={shkarko}
+          disabled={downloading || downloaded}
+          className="ag-press"
+          style={{
+            width: "100%",
+            background: downloaded ? "rgba(255,255,255,0.16)" : "#fff",
+            color: downloaded ? "#fff" : T.ink,
+            border: "none",
+            borderRadius: radii.pill,
+            padding: "12px 16px",
+            fontSize: 14,
+            fontWeight: 700,
+            cursor: downloading || downloaded ? "default" : "pointer",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 8,
+          }}
+        >
+          {downloading ? (
+            <Loader2 size={16} className="ag-spin" />
+          ) : (
+            <Download size={16} />
+          )}
+          {downloading ? "Po shkarkohet…" : downloaded ? "E shkarkuar" : "Shkarko seancën"}
+        </button>
+
+        {flash && (
+          <div
+            role="status"
+            style={{
+              color: onDark.secondary,
+              fontSize: 12,
+              marginTop: 10,
+              textAlign: "center",
+              lineHeight: 1.45,
+            }}
+          >
+            {flash}
+          </div>
+        )}
       </div>
     );
   }
-
-  const save = () => {
-    if (!name.trim()) return;
-    onSave(name);
-    setDone(true);
-  };
 
   return (
     <div
@@ -258,7 +336,7 @@ function SaveSessionBox({ onSave }) {
         <span style={{ color: "#fff", fontSize: 14.5, fontWeight: 700 }}>Ruaje këtë meditim?</span>
       </div>
       <p style={{ color: onDark.secondary, fontSize: 12.5, margin: "0 0 12px", lineHeight: 1.5 }}>
-        Jepi një emër dhe do ta gjesh te Profili → Të krijuara.
+        Jepi një emër dhe do ta gjesh te Profili → Të krijuara. Pastaj mund ta shkarkosh.
       </p>
 
       <div style={{ display: "flex", gap: 8 }}>
