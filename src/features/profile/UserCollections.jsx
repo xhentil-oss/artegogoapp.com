@@ -31,7 +31,21 @@ export function UserCollections() {
    *     ri-abonohet i gjen aty — fshirja do të ishte dënim, jo mbrojtje.
    */
 
-  const downloadedCount = downloadedItems.length + downloadedSessions.length;
+  /*
+   * ⚠️  MEDITIMET E NJË KRIJIMI TË SHKARKUAR NUK LISTOHEN VETË.
+   *
+   *     Një seancë me dy hapa jepte dy rreshta me emrat e katalogut, dhe
+   *     emri që i vuri përdoruesi nuk dukej askund — ndërsa pikërisht ai
+   *     është emri me të cilin ajo seancë kërkohet. Tani rreshti është një,
+   *     me atë emër. Një meditim i shkarkuar më vete mbetet aty ku ishte:
+   *     hiqen vetëm ata që një krijim i mbuluar tashmë i përmban.
+   */
+  const brendaKrijimeve = new Set(
+    downloadedSessions.flatMap((session) => session.blocks.map((b) => b.id))
+  );
+  const downloadedSingles = downloadedItems.filter((item) => !brendaKrijimeve.has(item.id));
+
+  const downloadedCount = downloadedSingles.length + downloadedSessions.length;
   const nothing =
     savedSessions.length === 0 && favoriteItems.length === 0 && downloadedCount === 0;
 
@@ -130,7 +144,7 @@ export function UserCollections() {
               />
             ))}
 
-            {downloadedItems.map((item) => (
+            {downloadedSingles.map((item) => (
               <Item
                 key={item.id}
                 label="Meditim në Arte Gogo"

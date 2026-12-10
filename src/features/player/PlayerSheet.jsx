@@ -39,7 +39,8 @@ import { BreathBox, BreathSteps } from "./BreathBox.jsx";
 export function PlayerSheet({ sequence }) {
   const { minimize, complete, recordNow } = usePlayer();
   const engine = usePlayerEngine(sequence, complete, recordNow);
-  const { isFavorite, toggleFavorite, isDownloaded, toggleDownload } = useCollections();
+  const { isFavorite, toggleFavorite, isDownloaded, toggleDownload, savedSessions, saveSession } =
+    useCollections();
   const { openUpsell } = useNavigation();
   useBodyScrollLock();
 
@@ -60,6 +61,40 @@ export function PlayerSheet({ sequence }) {
    */
   const tracks = (sequence ?? []).filter((item) => item?.id);
   const downloaded = tracks.length > 0 && tracks.every((item) => isDownloaded(item.id));
+
+  /*
+   * A është kjo seancë një krijim tashmë i ruajtur?
+   *
+   * ⚠️  Njihet nga hapat, jo nga një shenjë e kaluar player-it. Sekuenca
+   *     mbërrin këtu nga gjashtë vende (Krijo, profili, programet, ritmi,
+   *     seritë, kërkimi), dhe një shenjë do të duhej shtuar te secili; ajo
+   *     që harrohej te njëri do ta bënte butonin të sillej ndryshe pa asnjë
+   *     arsye të dukshme. Hapat, përkundrazi, i ka gjithmonë.
+   */
+  const krijimi =
+    tracks.length > 1
+      ? savedSessions.find(
+          (s) =>
+            s.blocks.length === tracks.length &&
+            s.blocks.every((b, i) => b.id === tracks[i].id)
+        )
+      : null;
+
+  /*
+   * EMRI KËRKOHET NË ÇASTIN E SHKARKIMIT (10 dhjetor 2026).
+   *
+   * ⚠️  Deri tani emri jepej VETËM te fleta e përmbylljes, pra pasi seanca
+   *     kishte mbaruar. Kush e shkarkonte në mes të dëgjimit — çasti i
+   *     natyrshëm, se pikërisht atëherë e kupton se do ta mbajë — e gjente
+   *     te "Të shkarkuarat" të copëtuar në emrat e katalogut, sepse krijimi
+   *     nuk ekzistonte ende. Tani shigjeta e pyet emrin, e ruan si krijim,
+   *     dhe pastaj shkarkon.
+   *
+   *     Vetëm për seancat me disa hapa dhe vetëm kur s'janë ruajtur: një
+   *     meditim i vetëm e ka emrin e vet, dhe një krijim i ruajtur e ka
+   *     dhënë tashmë.
+   */
+  const [emri, setEmri] = useState(null);
 
   const meta = intentMeta(engine.current?.intent);
   const Icon = meta.icon;
@@ -168,6 +203,23 @@ export function PlayerSheet({ sequence }) {
   const download = async () => {
     if (tracks.length === 0 || downloading) return;
 
+    /*
+     * EMRI VJEN PARA ÇDO GJËJE TJETËR, edhe para heqjes.
+     *
+     * ⚠️  Një seancë me disa hapa pa emër nuk ka si të shfaqet te "Të
+     *     shkarkuarat" ndryshe veçse e copëtuar në emrat e katalogut. Ndaj
+     *     pyetja bëhet edhe kur hapat janë tashmë te pajisja: atëherë
+     *     shkarkimi nuk përsëritet (shih kapërcimin te `shkarko`), dhe
+     *     prekja e vetme e kthen grumbullin në një seancë me emër.
+     *
+     *     Pasi të ketë emër, butoni sillet si gjithmonë — edhe për heqjen.
+     */
+    if (tracks.length > 1 && !krijimi) {
+      setEmri("");
+      setFlash(null);
+      return;
+    }
+
     if (downloaded) {
       for (const item of tracks) {
         await removeOffline(item.id);
@@ -177,6 +229,14 @@ export function PlayerSheet({ sequence }) {
       return;
     }
 
+    await shkarko();
+  };
+
+  /** Shkarkimi i mirëfilltë — pa pyetje, se emri është zgjidhur më lart. */
+  const shkarko = async () => {
+    /* Kontrolli rri KËTU, jo te `download`: te ky funksion mbërrihet edhe
+       nga fusha e emrit, dhe një rrugë e dytë pa kontroll do të niste një
+       shkarkim që pajisja s'e mban dot. */
     if (!supportsOffline()) {
       say("Kjo pajisje nuk e lejon ruajtjen brenda aplikacionit.");
       return;
@@ -198,6 +258,15 @@ export function PlayerSheet({ sequence }) {
 
     let result = { ok: true };
     for (let i = 0; i < tracks.length; i += 1) {
+      /*
+       * ⚠️  Hapat që ndodhen tashmë te pajisja kapërcehen.
+       *
+       *     Kjo e bën riprovimin të vazhdojë aty ku u ndal — interneti i
+       *     këputur te hapi i tretë nuk i rishkarkon dy të parët — dhe e bën
+       *     emërtimin e një grumbulli të shkarkuar një veprim pa kosto.
+       */
+      if (isDownloaded(tracks[i].id)) continue;
+
       const hapi = tracks.length > 1 ? `Hapi ${i + 1}/${tracks.length} · ` : "";
       say(`${hapi}Po ruhet në aplikacion…`, 600000);
 
@@ -239,6 +308,23 @@ export function PlayerSheet({ sequence }) {
       return;
     }
     say(result.detail ?? REASON_TEXT[result.reason] ?? "Ruajtja nuk u krye.", 5000);
+  };
+
+  /**
+   * Emri u dha: seanca ruhet si krijim, dhe pastaj shkarkohet.
+   *
+   * ⚠️  Ruajtja bëhet PARA shkarkimit, jo pas tij. Po të priste suksesin,
+   *     një internet i këputur në mes do ta linte përdoruesin pa emrin që
+   *     sapo shkroi — dhe do t'i duhej ta shkruante sërish. Kështu krijimi
+   *     mbetet te "Të krijuara" sido që të shkojë shkarkimi, dhe te "Të
+   *     shkarkuarat" hyn vetë sapo të ruhen të gjithë hapat.
+   */
+  const ruajDheShkarko = async () => {
+    const emriPastruar = (emri ?? "").trim();
+    if (!emriPastruar) return;
+    saveSession(emriPastruar, tracks);
+    setEmri(null);
+    await shkarko();
   };
 
   /** Ruaj te të preferuarat — shfaqet te Profili, dhe shkon te databaza. */
@@ -310,6 +396,92 @@ export function PlayerSheet({ sequence }) {
         </div>
       )}
 
+      {/*
+        Emri i seancës, para shkarkimit.
+        Fushë e vetme dhe një buton — jo një fletë e re: player-i po luan, dhe
+        një ekran i dytë mbi të do ta ndërpriste çastin për një fjalë.
+      */}
+      {emri !== null && (
+        <div
+          style={{
+            position: "fixed",
+            left: "50%",
+            transform: "translateX(-50%)",
+            bottom: `calc(${padBottom(36)} + 78px)`,
+            zIndex: 80,
+            width: "min(88%, 420px)",
+            padding: "14px 16px",
+            borderRadius: radii.lg,
+            background: "rgba(12,10,24,0.95)",
+            boxShadow: shadows.immersive,
+          }}
+        >
+          <div style={{ color: "#fff", fontSize: 13.5, fontWeight: 700, marginBottom: 3 }}>
+            Jepi një emër kësaj seance
+          </div>
+          <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 11.5, marginBottom: 10 }}>
+            Me këtë emër do ta gjesh te Profili → Të shkarkuarat.
+          </div>
+
+          <div style={{ display: "flex", gap: 8 }}>
+            <input
+              value={emri}
+              onChange={(e) => setEmri(e.target.value)}
+              onKeyDown={(e) => e.key === "Enter" && ruajDheShkarko()}
+              placeholder="p.sh. Qetësia ime e mbrëmjes"
+              aria-label="Emri i seancës"
+              autoFocus
+              style={{
+                flex: 1,
+                minWidth: 0,
+                boxSizing: "border-box",
+                background: "rgba(255,255,255,0.10)",
+                border: "1px solid rgba(255,255,255,0.22)",
+                borderRadius: radii.md,
+                padding: "10px 12px",
+                color: "#fff",
+                /* 16px që iOS-i të mos e zmadhojë faqen kur hapet tastiera. */
+                fontSize: 16,
+                fontFamily: "inherit",
+                outline: "none",
+              }}
+            />
+            <button
+              onClick={ruajDheShkarko}
+              disabled={emri.trim().length === 0}
+              className="ag-press"
+              style={{
+                background: emri.trim() ? "#fff" : "rgba(255,255,255,0.18)",
+                color: emri.trim() ? "#111" : "rgba(255,255,255,0.5)",
+                border: "none",
+                borderRadius: radii.md,
+                padding: "10px 14px",
+                cursor: emri.trim() ? "pointer" : "default",
+                fontSize: 13,
+                fontWeight: 800,
+                flexShrink: 0,
+              }}
+            >
+              Shkarko
+            </button>
+          </div>
+
+          <button
+            onClick={() => setEmri(null)}
+            style={{
+              background: "none",
+              border: "none",
+              color: "rgba(255,255,255,0.6)",
+              fontSize: 12,
+              padding: "8px 0 0",
+              cursor: "pointer",
+            }}
+          >
+            Anulo
+          </button>
+        </div>
+      )}
+
       {/* ---------- shiriti i sipërm ---------- */}
       <div
         style={{
@@ -335,10 +507,14 @@ export function PlayerSheet({ sequence }) {
             label={
               downloading
                 ? "Po shkarkohet…"
-                : downloaded
-                  ? "Hiq nga të shkarkuarat"
-                  : tracks.length > 1
-                    ? `Shkarko seancën · ${tracks.length} meditime`
+                : /* Pa emër, prekja hap fushën — ndaj etiketa e thotë atë që
+                     ndodh vërtet, jo atë që do të ndodhte më pas. */
+                  tracks.length > 1 && !krijimi
+                  ? downloaded
+                    ? "Emërto seancën"
+                    : `Shkarko seancën · ${tracks.length} meditime`
+                  : downloaded
+                    ? "Hiq nga të shkarkuarat"
                     : "Shkarko"
             }
             active={downloaded}
