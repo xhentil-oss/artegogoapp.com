@@ -277,9 +277,6 @@ function Rreshti({ item, rank, matja, max }) {
   const vlera = item[matja] ?? 0;
   const perqind = Math.max(2, Math.round((vlera / max) * 100));
 
-  /* "Deri në fund" ka kuptim vetëm kur ka dëgjime për ta pjesëtuar. */
-  const fundi = item.plays > 0 ? Math.round((item.completed / item.plays) * 100) : null;
-
   return (
     <div style={{ padding: "10px 0", borderTop: `1px solid ${T.line}` }}>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -334,25 +331,36 @@ function Rreshti({ item, rank, matja, max }) {
       </div>
 
       <div style={{ color: T.faint, fontSize: 11, marginTop: 6, marginLeft: 30 }}>
-        {detajet(item, matja, fundi)}
+        {detajet(item, matja)}
       </div>
     </div>
   );
 }
 
 /**
- * Rreshti i dytë — dy matjet që nuk janë te shtylla, plus përfundimi.
+ * Rreshti i dytë — dy matjet që nuk janë te shtylla.
  *
  * ⚠️  Ndërtohet si listë dhe bashkohet me `·`, jo me copa teksti që mbajnë
  *     secila ndarësin e vet. Me të dytën, matja e zgjedhur që hiqet nga
  *     mesi linte pas vetes një `·` të varur — dukej si e dhënë që mungon.
+ *
+ * ⚠️  «% DERI NË FUND» U HOQ, dhe mos e kthe pa ndryshuar regjistrimin.
+ *
+ *     Dilte 100% te çdo rresht, dhe jo se njerëzit i çojnë meditimet deri në
+ *     fund: `services/userData.js` dërgon `completed: true` gjithmonë, sepse
+ *     një seancë shkruhet VETËM kur audioja mbaron vetvetiu (shih `finish()`
+ *     te `usePlayerEngine`). Dëgjimet e ndërprera nuk ekzistojnë te databaza.
+ *
+ *     Pra përqindja ishte raport i një numri me vetveten — një rresht që
+ *     dukej matje dhe nuk ishte. Serveri vazhdon ta kthejë `completed`, që
+ *     ditën kur të regjistrohen edhe ndërprerjet, këtu të shtohet vetëm një
+ *     rresht.
  */
-function detajet(item, matja, fundi) {
+function detajet(item, matja) {
   const pjeset = [];
   if (matja !== "plays") pjeset.push(`${numri(item.plays)} dëgjime`);
   if (matja !== "downloads") pjeset.push(`${numri(item.downloads)} shkarkime`);
   if (matja !== "favorites") pjeset.push(`${numri(item.favorites)} të preferuara`);
-  if (fundi != null) pjeset.push(`${fundi}% deri në fund`);
   return pjeset.join(" · ");
 }
 
