@@ -161,6 +161,13 @@ const platforma = () =>
  */
 const LEJOHET_NATIV = new Set(["ios", "android"]);
 
+/** Tekst ISO nga serveri → `Date`. JSON-i nuk ka tip date. */
+const dataNga = (value) => {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 export const stripeLejohet = () => !isNative() || LEJOHET_NATIV.has(platforma());
 
 /**
@@ -210,6 +217,26 @@ export async function purchase(planId = "year", { skipTrial = false } = {}) {
 
   try {
     const seanca = await api.post("/me/subscription/checkout", { planId, skipTrial });
+
+    /*
+     * ⚠️  NJË PËRGJIGJE PA KARTË NUK ËSHTË GABIM.
+     *
+     *     Kur llogaria ka tashmë akses dhe abonimin e mban Stripe, serveri e
+     *     ndryshon vetë planin e tij — pa tarifuar asgjë sot dhe pa pasur
+     *     nevojë për asnjë fushë karte. Atëherë nuk vjen `clientSecret`, vjen
+     *     gjendja e re. Pa këtë degë, ajo përgjigje do të lexohej si
+     *     "Stripe nuk ktheu seancën" — një gabim për një punë të kryer.
+     */
+    if (seanca?.scheduled) {
+      return {
+        ok: true,
+        scheduled: true,
+        planId,
+        startsAt: dataNga(seanca.startsAt),
+        state: seanca,
+      };
+    }
+
     if (!seanca?.clientSecret || !seanca?.publishableKey) {
       return { ok: false, error: "Stripe nuk ktheu seancën e pagesës." };
     }
@@ -217,6 +244,8 @@ export async function purchase(planId = "year", { skipTrial = false } = {}) {
       ok: true,
       planId,
       skipTrial,
+      /* Kur serveri e shtyn nisjen, ky është çasti kur nis vërtet abonimi. */
+      startsAt: dataNga(seanca.startsAt),
       clientSecret: seanca.clientSecret,
       sessionId: seanca.sessionId,
       publishableKey: seanca.publishableKey,
@@ -253,12 +282,6 @@ export async function purchase(planId = "year", { skipTrial = false } = {}) {
  *
  * @param {"month"|"year"} planId
  */
-const dataNga = (value) => {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
-};
-
 export async function extendSubscription(planId = "year") {
   if (!stripeLejohet()) {
     return {

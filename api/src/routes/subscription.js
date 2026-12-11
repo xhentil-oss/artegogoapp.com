@@ -728,8 +728,18 @@ router.post("/checkout", async (req, res, next) => {
     if (!price) return notConfigured(res);
 
     const user = await readUser(req.userId);
+
+    /*
+     * ⚠️  KUSH KA AKSES NUK BLEN NGA E PARA — E ZGJAT.
+     *
+     *     Këtu rrinte një `409`, dhe pasoja e tij ishte se njerëzit me dhuratë
+     *     ose me kod nuk kishin asnjë mënyrë të abonoheshin: paywall-i nuk u
+     *     hapej fare, dhe po t’u hapej, serveri i refuzonte. Tani e njëjta
+     *     fletë pagese — e vetëmja që ka aplikacioni — bën të dyja punët;
+     *     cila nga të dyja, e vendos serveri, jo ekrani.
+     */
     if (hasPremium(user)) {
-      return res.status(409).json({ error: "Kjo llogari ka tashmë një abonim aktiv." });
+      return await zgjatjaEAbonimit(req, res, user, planId, price);
     }
 
     const customer = await ensureCustomer(req.userId, user, req.user);
@@ -919,19 +929,21 @@ const DITA_MS_Z = 24 * 60 * 60 * 1000;
 /** Kufiri i sipërm i një prove te Stripe. Mbi të, zgjatja nuk ka kuptim. */
 const ZGJATJA_MAX_DITE = 730;
 
-router.post("/extend", async (req, res, next) => {
-  try {
-    if (!stripe.ready()) return notConfigured(res);
-
-    const planId = req.body?.planId === "month" ? "month" : "year";
-    const price = PRICE_FOR(planId);
-    if (!price) return notConfigured(res);
-
-    const user = await readUser(req.userId);
-    if (!hasPremium(user)) {
-      return res.status(409).json({ error: "Nuk ke abonim për të zgjatur." });
-    }
-
+/**
+ * Zgjatja — e njëjta punë, pavarësisht se cila rrugë e thirri.
+ *
+ * ⚠️  THIRRET EDHE NGA `/checkout`.
+ *
+ *     Deri më 11 dhjetor 2026 `/checkout` kthente 409 për kë kishte akses, dhe
+ *     ekrani duhej të mbante një fletë të dytë pagese vetëm për zgjatjen — dy
+ *     rrugë që duhej të mbësnin të njëjtat gabime dhe të mbësnin vërtet.
+ *     Tani fleta është një e vetëm: ajo që ekziston. Serveri vendos se çfarë
+ *     do të thotë "blej" për këtë llogari.
+ *
+ * Hidh gabimet; thirrësi i ka të vetat `try/catch` me `stripeFail`.
+ */
+async function zgjatjaEAbonimit(req, res, user, planId, price) {
+  {
     const fundi = new Date(user.subscription_end_at);
     const mbeten = Math.ceil((fundi.getTime() - Date.now()) / DITA_MS_Z);
     if (!Number.isFinite(mbeten) || mbeten < 1) {
@@ -1033,7 +1045,7 @@ router.post("/extend", async (req, res, next) => {
       { idempotencyKey: `extend:${req.userId}:${planId}:${Math.floor(Date.now() / 60000)}` }
     );
 
-    res.json({
+    return res.json({
       clientSecret: session.client_secret,
       sessionId: session.id,
       publishableKey: stripe.publishableKey(),
@@ -1041,6 +1053,29 @@ router.post("/extend", async (req, res, next) => {
       startsAt: fundi,
       trialDays: mbeten,
     });
+  }
+}
+
+/**
+ * Rrugë e veçantë për zgjatjen.
+ *
+ * Mbetet për pajtueshmëri me versionet e faqes që e thirrin ende; puna e
+ * vërtetë bëhet nga `/checkout`, që e njeh vetë gjendjen e llogarisë.
+ */
+router.post("/extend", async (req, res, next) => {
+  try {
+    if (!stripe.ready()) return notConfigured(res);
+
+    const planId = req.body?.planId === "month" ? "month" : "year";
+    const price = PRICE_FOR(planId);
+    if (!price) return notConfigured(res);
+
+    const user = await readUser(req.userId);
+    if (!hasPremium(user)) {
+      return res.status(409).json({ error: "Nuk ke abonim për të zgjatur." });
+    }
+
+    return await zgjatjaEAbonimit(req, res, user, planId, price);
   } catch (err) {
     stripeFail(res, err, next);
   }

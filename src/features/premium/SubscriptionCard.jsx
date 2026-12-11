@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { createPortal } from "react-dom";
 import { Crown, ExternalLink, Plus } from "lucide-react";
 import { T, radii } from "../../theme/tokens.js";
 import { sx, circle } from "../../theme/styles.js";
-import { PLANS, STATUS_LABEL, TRIAL_DAYS, formatDate, planById } from "../../domain/subscription.js";
+import { STATUS_LABEL, TRIAL_DAYS, formatDate } from "../../domain/subscription.js";
 import { cancelPath, openPortal, stripeLejohet } from "../../services/billing.js";
-import { CheckoutSheet } from "./CheckoutSheet.jsx";
 import { useSession } from "../../store/SessionContext.jsx";
+import { useNavigation } from "../../store/NavigationContext.jsx";
 import { Paywall } from "./Paywall.jsx";
 
 /**
@@ -21,16 +20,10 @@ export function SubscriptionCard() {
     subscription,
     cancelSubscription,
     resumeSubscription,
-    extendSubscription,
-    confirmCheckout,
     paymentsReady,
   } = useSession();
+  const { openUpsell } = useNavigation();
   const { status, plan, daysLeft, renewsAt, accessUntil } = subscriptionStatus;
-
-  /* Zgjatja: `null` · id-ja e planit që pritet · arka e hapur · mesazhi. */
-  const [zgjatje, setZgjatje] = useState(null);
-  const [arka, setArka] = useState(null);
-  const [lajm, setLajm] = useState(null);
 
   /* `null` · `"pyet"` (konfirmim) · `"pune"` (duke pritur serverin) */
   const [faza, setFaza] = useState(null);
@@ -71,37 +64,6 @@ export function SubscriptionCard() {
     const result = await cancelSubscription();
     setFaza(null);
     if (!result?.ok) setGabim(result?.error ?? "Anulimi nuk u krye. Provo sërish.");
-  };
-
-  /**
-   * ZGJATJA: blerje sot, nisje kur mbaron ai akses që ke.
-   *
-   * Serveri kthen dy gjëra të ndryshme, sepse bën dy gjëra të ndryshme:
-   * ose e ndryshon vetë abonimin që ekziston te Stripe (asgjë për të shtypur,
-   * asnjë kartë për të shkruar), ose kthen një arkë për kartën e re.
-   */
-  const zgjat = async (planId) => {
-    setZgjatje(planId);
-    setLajm(null);
-    const result = await extendSubscription(planId);
-    setZgjatje(null);
-
-    if (result?.ok && result.scheduled) {
-      setLajm({
-        mire: true,
-        text: `Gati. Plani ${planById(planId).label.toLowerCase()} nis më ${formatDate(
-          result.startsAt ?? accessUntil ?? renewsAt
-        )} — deri atëherë nuk tarifohesh.`,
-      });
-      return;
-    }
-
-    if (result?.ok && result.clientSecret) {
-      setArka(result);
-      return;
-    }
-
-    setLajm({ mire: false, text: result?.error ?? "Zgjatja nuk u krye. Provo sërish." });
   };
 
   const rikthe = async () => {
@@ -164,41 +126,6 @@ export function SubscriptionCard() {
     paymentsReady && stripeLejohet() && daysLeft >= 1 && daysLeft <= 730;
 
   return (
-    <>
-      {/*
-        ⚠️  ARKA DEL TE `document.body`, JO ATY KU RRI KY KOMPONENT.
-        
-            `.ag-fullscreen` është `position: fixed` por pa `left` dhe pa
-            `right`: gjerësia dhe ana e majtë i merr nga vendi ku do t’i binte
-            te rrjedha normale. Te paywall-i ai vend është kreu i faqes, ndaj
-            del sa tër ekrani. Këtu do t’i binte brenda kartelës së abonimit —
-            një kuti me `padding` brenda një kolone të ngushtë — dhe fleta do
-            të dilte e zhvendosur ose e prerë.
-        
-            Portali e nxjerr jashtë, drejt te trupi i faqes, pa e zhvendosur nga
-            pema e React-it: gjendja dhe thirrjet mbeten të këtij komponenti.
-      */}
-      {arka && createPortal(
-        <CheckoutSheet
-          session={arka}
-          plan={`${planById(arka.planId).price} · nis më ${formatDate(
-            arka.startsAt ?? accessUntil ?? renewsAt
-          )} · anulo kurdo te Profili`}
-          onBack={() => setArka(null)}
-          onDone={async (sessionId) => {
-            setArka(null);
-            await confirmCheckout(sessionId);
-            setLajm({
-              mire: true,
-              text: `Gati. Plani ${planById(arka.planId).label.toLowerCase()} nis më ${formatDate(
-                arka.startsAt ?? accessUntil ?? renewsAt
-              )} — deri atëherë nuk tarifohesh.`,
-            });
-          }}
-        />,
-        document.body
-      )}
-
     <section
       style={{
         background: "linear-gradient(135deg, #1A1A2E, #2B1B4A)",
@@ -294,20 +221,7 @@ export function SubscriptionCard() {
             do të blinte dy herë të njëjtën gjë.
       */}
       {mundZgjatet && !planifikuar && (
-        <ExtendBlock busy={zgjatje} deri={accessUntil ?? renewsAt} onPick={zgjat} />
-      )}
-
-      {lajm && (
-        <p
-          style={{
-            color: lajm.mire ? "#C8EFD4" : "#FFB4A8",
-            fontSize: 12,
-            lineHeight: 1.55,
-            margin: "12px 0 0",
-          }}
-        >
-          {lajm.text}
-        </p>
+        <ExtendBlock deri={accessUntil ?? renewsAt} onOpen={openUpsell} />
       )}
 
       {gabim && (
@@ -350,7 +264,6 @@ export function SubscriptionCard() {
       {/* Vetëm kur faturimin e mban vërtet një dyqan — shih `paFaturim`. */}
       {!paFaturim && !stripe && !cancelled && !promo && <ManageNotice />}
     </section>
-    </>
   );
 }
 
@@ -427,14 +340,26 @@ function CancelBlock({ faza, onAsk, onBack, onConfirm, until, trial }) {
 }
 
 /**
- * ZGJAT ABONIMIN — dy plane, një premtim i qartë.
+ * ZGJAT ABONIMIN.
  *
- * ⚠️  DATA SHKRUHET, NUK NÌNKUPTOHET. Kërkesa e klientes e thotë
- *     shprehimisht: përdoruesi duhet ta dijë se periudha e re i SHTOHET asaj
- *     që ka. Një buton "Abonohu" pa datë do të linte pikërisht frikën që e
- *     ndal njeriun — "a i humbas ditët që kam?" — pa përgjigje.
+ * ⚠️  HAP FLETËN QË EKZISTON, NUK NDERTON NJË TË DYTË.
+ *
+ *     Provova një herë me dy butona plani dhe me arkën e vizatuar këtu brenda
+ *     — pra një rrugë e dytë pagese, paralele me paywall-in. Ajo rrugë duhej
+ *     t’i mbësnte vetë të gjitha gabimet që paywall-i i ka të zgjidhura prej
+ *     javësh, dhe nuk i mbante: fleta dilte e prerë, sepse `.ag-fullscreen`
+ *     e merr gjerësinë nga vendi ku ndodhet. Kërkesa e klientes ishte e
+ *     qartë — "të hapet e njëjta" — dhe ishte edhe zgjidhja e drejtë.
+ *
+ *     Tani ky buton çel vetëm paywall-in. Se çfarë do të thotë "blej" për një
+ *     llogari që ka tashmë akses, e vendos serveri te `/checkout`: zgjatje,
+ *     jo abonim i dytë.
+ *
+ * ⚠️  DATA SHKRUHET, NUK NÌNKUPTOHET. Kërkesa e thotë shprehimisht: njeriu
+ *     duhet ta dijë se periudha e re i SHTOHET asaj që ka. Pa datë, pyetja që
+ *     e ndal — "a i humbas ditët që kam?" — mbetet pa përgjigje.
  */
-function ExtendBlock({ busy, deri, onPick }) {
+function ExtendBlock({ deri, onOpen }) {
   return (
     <div
       style={{
@@ -457,36 +382,32 @@ function ExtendBlock({ busy, deri, onPick }) {
         <Plus size={14} color={T.gold} />
         Zgjat abonimin
       </div>
-      <p style={{ color: "rgba(255,255,255,0.62)", fontSize: 12, lineHeight: 1.55, margin: "0 0 11px" }}>
+      <p style={{ color: "rgba(255,255,255,0.62)", fontSize: 12, lineHeight: 1.55, margin: "0 0 12px" }}>
         Blije tani — nis më {formatDate(deri)}, kur mbaron aksesi që ke. Periudha e re i
         shtohet asaj; asnjë ditë nuk humbet dhe nuk tarifohesh deri atëherë.
       </p>
 
-      <div style={{ display: "flex", gap: 8 }}>
-        {PLANS.map((p) => (
-          <button
-            key={p.id}
-            onClick={() => onPick(p.id)}
-            disabled={Boolean(busy)}
-            className="ag-press"
-            style={{
-              ...sx.bareButton,
-              flex: 1,
-              padding: "11px 10px",
-              borderRadius: radii.md,
-              border: "1px solid rgba(255,255,255,0.26)",
-              background: p.best ? "rgba(224,169,60,0.16)" : "transparent",
-              color: "#fff",
-              fontSize: 13,
-              fontWeight: 700,
-              opacity: busy ? 0.55 : 1,
-              cursor: busy ? "default" : "pointer",
-            }}
-          >
-            {busy === p.id ? "Pritni…" : `${p.label} · ${p.price}`}
-          </button>
-        ))}
-      </div>
+      <button
+        onClick={onOpen}
+        className="ag-press"
+        style={{
+          ...sx.bareButton,
+          width: "100%",
+          padding: 12,
+          borderRadius: radii.pill,
+          background: T.gold,
+          color: "#1A1A2E",
+          fontSize: 13.5,
+          fontWeight: 800,
+          cursor: "pointer",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 7,
+        }}
+      >
+        <Plus size={15} /> Zgjidh planin
+      </button>
     </div>
   );
 }

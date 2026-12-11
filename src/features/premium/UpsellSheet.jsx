@@ -3,7 +3,7 @@ import { AlertCircle, Bell, Check, CreditCard, Crown, Gift, Unlock } from "lucid
 import { T, layout, radii } from "../../theme/tokens.js";
 import { sx } from "../../theme/styles.js";
 import { padBottom } from "../../theme/responsive.js";
-import { PLANS, TRIAL_DAYS, planById, planNote, planPrice, trialTimeline } from "../../domain/subscription.js";
+import { PLANS, TRIAL_DAYS, formatDate, planById, planNote, planPrice, trialTimeline } from "../../domain/subscription.js";
 import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useSession } from "../../store/SessionContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
@@ -87,6 +87,7 @@ export function UpsellSheet() {
     confirmCheckout,
     restorePurchases,
     subscription,
+    subscriptionStatus,
     paymentsReady,
   } = useSession();
 
@@ -133,6 +134,22 @@ export function UpsellSheet() {
    *     "Fillo provën falas" — dhe shtypja e tij kthente një gabim pa dalje.
    */
   const provaEPerdorur = Boolean(subscription?.trialUsed);
+
+  /*
+   * E NJËJTA FLETË BËN DY PUNË (11 dhjetor 2026).
+   *
+   * Kush nuk ka akses blen nga e para. Kush ka — dhuratë, kod, abonim që
+   * vazhdon — e zgjat atë që ka, dhe periudha e re nis kur mbaron kjo.
+   *
+   * ⚠️  NJË FLETË, JO DY. Një arkë e dytë, e vizatuar brenda kartelës së
+   *     abonimit, u provua dhe u hoq: duhej t’i mbësnte vetë të gjitha
+   *     gabimet që kjo fletë i ka të zgjidhura, dhe nuk i mbante.
+   *
+   * ⚠️  EKRANI NUK VENDOS ÇFARË NDODH, VETËM ÇFARË SHKRUHET. Fjalën e fundit
+   *     e ka `/checkout`, që e lexon vetë gjendjen e llogarisë.
+   */
+  const zgjatje = Boolean(subscriptionStatus?.isPremium);
+  const nisja = subscriptionStatus?.accessUntil ?? subscriptionStatus?.renewsAt ?? null;
 
   /* "çdo muaj" / "çdo vit" — kushtet poshtë butonit e ndjekin planin e zgjedhur. */
   const perioda = plan === "month" ? "çdo muaj" : "çdo vit";
@@ -216,9 +233,14 @@ export function UpsellSheet() {
                njëjtën arkë me kushte të ndryshme; teksti duhet të tregojë atë
                që sapo u shtyp, jo atë që llogaria mund të kishte. */
         plan={
-          arka.skipTrial
-            ? `${planById(plan).price} · tarifohet sot · anulo kurdo te Profili`
-            : `${TRIAL_DAYS} ditë falas, pastaj ${planById(plan).price} · anulo kurdo te Profili`
+          /* Kur serveri e ka shtyrë nisjen, data është gjëja e parë që duhet
+             parë mbi fushat e kartës — jo "tarifohet sot", që do të ishte e
+             rreme për një abonim që nis javë më vonë. */
+          arka.startsAt
+            ? `${planById(plan).price} · nis më ${formatDate(arka.startsAt)} · anulo kurdo te Profili`
+            : arka.skipTrial
+              ? `${planById(plan).price} · tarifohet sot · anulo kurdo te Profili`
+              : `${TRIAL_DAYS} ditë falas, pastaj ${planById(plan).price} · anulo kurdo te Profili`
         }
         onBack={() => setArka(null)}
         onDone={async (sessionId) => {
@@ -268,7 +290,11 @@ export function UpsellSheet() {
                 konsumuar, ekrani çon drejt te abonimi.
           */}
           <h2 style={{ color: T.ink, fontSize: 24, fontWeight: 700, margin: "0 0 6px" }}>
-            {provaEPerdorur ? "Hap gjithë katalogun" : `Provoje ${TRIAL_DAYS} ditë falas`}
+            {zgjatje
+              ? "Zgjat abonimin"
+              : provaEPerdorur
+                ? "Hap gjithë katalogun"
+                : `Provoje ${TRIAL_DAYS} ditë falas`}
           </h2>
           {/*
             ⚠️  PA NUMËR. Këtu shkruhej "244 meditime" — numër i ngurtë që nuk e
@@ -278,13 +304,15 @@ export function UpsellSheet() {
                 duhet të vijë nga `listMeditations().length`, jo i shkruar me dorë.
           */}
           <p style={{ color: T.sub, fontSize: 13.5, margin: 0, lineHeight: 1.5 }}>
-            I gjithë katalogu hapet me abonim — meditime, programe dhe tinguj.
+            {zgjatje
+              ? `Periudha e re nis më ${formatDate(nisja)}, kur mbaron aksesi që ke — i shtohet atij. Asnjë ditë nuk humbet dhe nuk tarifohesh deri atëherë.`
+              : "I gjithë katalogu hapet me abonim — meditime, programe dhe tinguj."}
           </p>
         </div>
 
         {/* Timeline-i tregon tri ditët dhe ditën e tarifimit. Për një llogari
             që e ka përdorur provën, ai nuk përshkruan asgjë që do të ndodhë. */}
-        {!provaEPerdorur && <Timeline subscription={subscription} />}
+        {!provaEPerdorur && !zgjatje && <Timeline subscription={subscription} />}
 
         <div style={{ display: "flex", gap: 10, margin: "24px 0 16px" }}>
           {PLANS.map((option) => (
@@ -308,18 +336,20 @@ export function UpsellSheet() {
           refuzonte me 409 nuk duhet të ftojë askënd.
         */}
         <button
-          onClick={provaEPerdorur ? paguaj : confirm}
+          onClick={provaEPerdorur || zgjatje ? paguaj : confirm}
           disabled={Boolean(busy)}
           style={{ ...goldButton, padding: 15, fontSize: 15, opacity: busy ? 0.6 : 1 }}
         >
           {busy === "buy"
             ? "Duke hapur pagesën…"
-            : provaEPerdorur
-              ? `Paguaj tani · ${planById(plan).price}`
-              : `Fillo provën ${TRIAL_DAYS}-ditore falas`}
+            : zgjatje
+              ? `Blije tani · ${planById(plan).price}`
+              : provaEPerdorur
+                ? `Paguaj tani · ${planById(plan).price}`
+                : `Fillo provën ${TRIAL_DAYS}-ditore falas`}
         </button>
 
-        {!provaEPerdorur && (
+        {!provaEPerdorur && !zgjatje && (
           <button
             onClick={paguaj}
             disabled={Boolean(busy)}
