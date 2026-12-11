@@ -42,8 +42,20 @@ function lexo(iso) {
   return `${d} ${MONTHS_SHORT[m - 1]}${y === sivjet ? "" : ` ${y}`}`;
 }
 
-/** A ka kaluar afati i aktivizimit? */
-const kaluar = (iso) => Boolean(iso) && String(iso).slice(0, 10) < new Date().toISOString().slice(0, 10);
+/**
+ * A ka kaluar afati i aktivizimit?
+ *
+ * Dita e sotme ndërtohet nga ora vendase, jo nga `toISOString()`: në Tiranë
+ * ajo e fundit kthen ende djeshmen deri në orën 01:00, dhe një kod i vlefshëm
+ * do të shfaqej "i kaluar" për një orë çdo natë.
+ */
+function sot() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+const kaluar = (iso) => Boolean(iso) && String(iso).slice(0, 10) < sot();
 
 /** Fushë e vogël brenda rreshtit — numri i ditëve dhe data rrinë krah për krah. */
 const vogel = {

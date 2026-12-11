@@ -50,15 +50,21 @@ const DITE_MAX = 3650;
  * Pa këtë, paneli do të kthente 500 derisa migrimi të ngarkohej — dhe gabimi
  * nuk do të thoshte pse. Me të, tab-i hapet dhe e shkruan vetë se ç'mungon.
  */
-let kolonatOk = null;
+let kolonatOk = false;
 async function kaKolonat() {
-  if (kolonatOk === null) {
-    try {
-      const rows = await query("SHOW COLUMNS FROM promo_codes LIKE 'days'");
-      kolonatOk = rows.length > 0;
-    } catch {
-      kolonatOk = false;
-    }
+  /*
+   * ⚠️  Vetëm "po" mbahet mend.
+   *
+   *     Një "jo" i ruajtur do të thoshte se migrimi i hapur PAS nisjes së
+   *     Node-it nuk do të vihej re derisa serveri të rinisej sërish — dhe
+   *     rendi i hapave te cPanel-i nuk është gjithmonë ai që presim.
+   */
+  if (kolonatOk) return true;
+  try {
+    const rows = await query("SHOW COLUMNS FROM promo_codes LIKE 'days'");
+    kolonatOk = rows.length > 0;
+  } catch {
+    kolonatOk = false;
   }
   return kolonatOk;
 }

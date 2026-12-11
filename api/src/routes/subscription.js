@@ -328,15 +328,15 @@ const DITA_MS = 24 * 60 * 60 * 1000;
  * shlyerjen e kodeve të dhjetorit — një fushatë e gjallë e prishur nga një
  * kolonë që ende nuk ekziston.
  */
-let ditetOk = null;
+let ditetOk = false;
 async function kaDitet() {
-  if (ditetOk === null) {
-    try {
-      const rows = await query("SHOW COLUMNS FROM promo_codes LIKE 'days'");
-      ditetOk = rows.length > 0;
-    } catch {
-      ditetOk = false;
-    }
+  /* Vetëm "po" mbahet mend — shih `routes/promo.js` për arsyen. */
+  if (ditetOk) return true;
+  try {
+    const rows = await query("SHOW COLUMNS FROM promo_codes LIKE 'days'");
+    ditetOk = rows.length > 0;
+  } catch {
+    ditetOk = false;
   }
   return ditetOk;
 }
