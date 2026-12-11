@@ -295,11 +295,22 @@ export function describeSubscription(subscription, now = new Date()) {
         status:
           subscription.serverStatus === "promo"
             ? "promo"
-            : paRinovim
-              ? "cancelled"
-              : subscription.serverStatus === "trial"
-                ? "trial"
-                : "active",
+            : /*
+               * ⚠️  `scheduled` VJEN PARA `paRinovim`, dhe rendi ka rëndësi.
+               *
+               *     Është një abonim i blerë përpara kohe, që nis kur mbaron
+               *     aksesi i sotëm. Rinovimi i tij është i ndezur, ndaj nuk
+               *     bie te `paRinovim` — por pa këtë degë do të lexohej thjesht
+               *     "active", dhe kartela do të shkruante «Rinovohet pas» për
+               *     një abonim që ende nuk ka nisur e as nuk është tarifuar.
+               */
+              subscription.serverStatus === "scheduled"
+              ? "scheduled"
+              : paRinovim
+                ? "cancelled"
+                : subscription.serverStatus === "trial"
+                  ? "trial"
+                  : "active",
         isPremium: true,
         plan,
         daysLeft: daysBetween(at, fundi),
@@ -347,6 +358,8 @@ export const STATUS_LABEL = {
   trial: "Provë falas",
   active: "Premium aktiv",
   promo: "Muaji falas",
+  /* Aksesi ËSHTË aktiv — ajo që pret është fatura, jo e drejta për të dëgjuar. */
+  scheduled: "Premium aktiv",
   cancelled: "Anuluar",
   expired: "Skaduar",
 };

@@ -4,7 +4,7 @@ const { pool, query, one } = require("../db");
 const { requireAuth, hasPremium } = require("../auth");
 const { verifyReceipt, RESULT } = require("../storeVerify");
 const stripe = require("../stripe");
-const { applySubscription, record } = require("../subscriptionSync");
+const { PREMIUM_STATES, applySubscription, planOf, record } = require("../subscriptionSync");
 
 const router = express.Router();
 router.use(requireAuth);
@@ -869,6 +869,178 @@ router.post("/portal", async (req, res, next) => {
     });
 
     res.json({ url: session.url });
+  } catch (err) {
+    stripeFail(res, err, next);
+  }
+});
+
+/* ═══════════════ ZGJATJA E NJË ABONIMI QË VAZHDON ═══════════════ */
+
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  BLERJE SOT, NISJE KUR MBARON AJO QË KE
+ * ═══════════════════════════════════════════════════════════════
+ *
+ * Kërkesë e klientes (11 dhjetor 2026): dikush me muajin falas deri më 5
+ * janar duhet të mund ta blejë vitin sot, dhe viti t'i nisë më 5 janar — jo
+ * në çastin e blerjes. Ditët që ka nuk humbasin.
+ *
+ * ⚠️  DY RRUGË, SEPSE GJENDJA ËSHTË VËRTET E NDRYSHME.
+ *
+ *   A) ABONIM I GJALLË TE STRIPE (mujor i paguar, vjetor i paguar).
+ *      Nuk hapet abonim i dytë. Ndërrohet çmimi i atij që ekziston, me
+ *      `proration_behavior: "none"`: asgjë nuk tarifohet sot, dhe fatura e
+ *      radhës — pikërisht ditën kur mbaron periudha e paguar — vjen me
+ *      çmimin e ri. Një abonim i dytë do të thoshte dy fatura, dy webhook-e
+ *      që shkruajnë mbi njëri-tjetrin, dhe një njeri që paguan dy herë.
+ *
+ *   B) AKSES PA ABONIM (dhuratë, kod, akses i dhënë me dorë).
+ *      Hapet një abonim i ri me `trial_period_days` sa ditë i kanë mbetur.
+ *      Stripe nuk tarifon asgjë gjatë asaj dritareje dhe lëshon faturën e
+ *      parë ditën që ajo mbaron.
+ *
+ * ⚠️  `trial_period_days` DHE JO `trial_end`.
+ *
+ *      Të dyja do ta bënin punën, por e para është tashmë në përdorim te
+ *      `/checkout` me këtë llogari dhe këtë version të API-së — pra e provuar.
+ *      `trial_end` ka kufij që ndryshojnë me versionin (ka pasur një prag
+ *      prej 48 orësh), dhe një kufi i pakonfirmuar nuk provohet mbi një
+ *      llogari Live me para të vërteta.
+ *
+ * ⚠️  DITËT RRUMBULLAKOSEN PËRPJETË (`Math.ceil`).
+ *
+ *      Me rrumbullakosje poshtë, prova do të mbaronte deri në 24 orë PARA
+ *      aksesit të tanishëm, dhe `applySubscription` do ta shkurtonte
+ *      `subscription_end_at`. Përpjetë, njeriu fiton disa orë — dhe asnjë
+ *      çast nuk mbetet pa mbulim.
+ */
+const DITA_MS_Z = 24 * 60 * 60 * 1000;
+
+/** Kufiri i sipërm i një prove te Stripe. Mbi të, zgjatja nuk ka kuptim. */
+const ZGJATJA_MAX_DITE = 730;
+
+router.post("/extend", async (req, res, next) => {
+  try {
+    if (!stripe.ready()) return notConfigured(res);
+
+    const planId = req.body?.planId === "month" ? "month" : "year";
+    const price = PRICE_FOR(planId);
+    if (!price) return notConfigured(res);
+
+    const user = await readUser(req.userId);
+    if (!hasPremium(user)) {
+      return res.status(409).json({ error: "Nuk ke abonim për të zgjatur." });
+    }
+
+    const fundi = new Date(user.subscription_end_at);
+    const mbeten = Math.ceil((fundi.getTime() - Date.now()) / DITA_MS_Z);
+    if (!Number.isFinite(mbeten) || mbeten < 1) {
+      return res.status(409).json({ error: "Nuk ke abonim për të zgjatur." });
+    }
+    if (mbeten > ZGJATJA_MAX_DITE) {
+      return res.status(409).json({
+        error: "Aksesi yt shkon shumë larg për ta zgjatur tani.",
+      });
+    }
+
+    /*
+     * A është i gjallë vërtet abonimi te Stripe?
+     *
+     * ⚠️  `stripe_subscription_id` NUK MJAFTON. Mbetet i shkruar edhe pasi
+     *     abonimi anulohet përfundimisht; po ta besonim, do të përpiqeshim të
+     *     ndërronim çmimin e një abonimi të vdekur dhe njeriu do të mbetej pa
+     *     asnjë rrugë për të paguar.
+     */
+    let live = null;
+    if (user.stripe_subscription_id) {
+      try {
+        const gjetur = await stripe.subscriptions.retrieve(user.stripe_subscription_id);
+        if (PREMIUM_STATES.has(gjetur?.status)) live = gjetur;
+      } catch {
+        live = null;
+      }
+    }
+
+    /* ── A) Ndërrimi i planit te abonimi që ekziston ── */
+    if (live) {
+      const tani = planOf(live);
+      const iRi = planId === "month" ? "monthly" : "yearly";
+
+      /*
+       * I njëjti plan, dhe rinovimi i ndezur — nuk ka çfarë të blihet.
+       *
+       * Kjo nuk është gabim, është përgjigje: abonimi vazhdon vetvetiu atë
+       * ditë. Një "blerje" e dytë do të ishte e njëjta gjë me një emër tjetër.
+       */
+      if (tani === iRi && !live.cancel_at_period_end) {
+        return res.status(409).json({
+          error: "Ky abonim rinovohet vetvetiu — nuk ke pse ta blesh sërish.",
+          code: "already_renewing",
+        });
+      }
+
+      const item = live.items?.data?.[0];
+      if (!item?.id) {
+        return res.status(409).json({ error: "Abonimi te Stripe nuk u lexua dot." });
+      }
+
+      const updated = await stripe.subscriptions.update(live.id, {
+        items: [{ id: item.id, price }],
+        /* Asnjë tarifim dhe asnjë kredi sot: ndryshimi vlen nga fatura tjetër. */
+        proration_behavior: "none",
+        /* Kush kishte anuluar dhe zgjat tani, e do abonimin — rinovimi kthehet. */
+        cancel_at_period_end: false,
+        metadata: { user_id: req.userId },
+      });
+
+      await applySubscription(updated, { source: "app", eventId: null });
+
+      return res.json({
+        scheduled: true,
+        startsAt: stripe.periodEnd(updated) ?? fundi,
+        ...shape(await readUser(req.userId)),
+      });
+    }
+
+    /* ── B) Abonim i ri që fle derisa të mbarojë aksesi i tanishëm ── */
+    const customer = await ensureCustomer(req.userId, user, req.user);
+
+    const session = await stripe.checkout.createSession(
+      {
+        mode: "subscription",
+        customer,
+        client_reference_id: req.userId,
+        line_items: [{ price, quantity: 1 }],
+        locale: "auto",
+        payment_method_collection: "always",
+        subscription_data: {
+          /*
+           * `kind: "extension"` NUK ËSHTË ZBUKURIM.
+           *
+           * Pa të, `statusOf` do ta lexonte këtë abonim si "provë" — dhe
+           * profili do t'i shkruante dikujt që sapo bleu një vit "Prova falas
+           * zgjat 3 ditë". Me të, gjendja bëhet `scheduled` dhe `trial_used_at`
+           * nuk preket: dritarja këtu nuk është provë, është pritje.
+           */
+          metadata: { user_id: req.userId, kind: "extension" },
+          trial_period_days: mbeten,
+          trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+        },
+        metadata: { user_id: req.userId, kind: "extension" },
+        ui_mode: "embedded",
+        redirect_on_completion: "never",
+      },
+      { idempotencyKey: `extend:${req.userId}:${planId}:${Math.floor(Date.now() / 60000)}` }
+    );
+
+    res.json({
+      clientSecret: session.client_secret,
+      sessionId: session.id,
+      publishableKey: stripe.publishableKey(),
+      testMode: stripe.isTestMode(),
+      startsAt: fundi,
+      trialDays: mbeten,
+    });
   } catch (err) {
     stripeFail(res, err, next);
   }

@@ -239,6 +239,61 @@ export async function purchase(planId = "year", { skipTrial = false } = {}) {
   }
 }
 
+/**
+ * ZGJAT NJË ABONIM QË VAZHDON — blerje sot, nisje kur mbaron ai që ke.
+ *
+ * Kthen dy forma të ndryshme, sepse serveri bën dy gjëra të ndryshme:
+ *
+ *   · `{ ok, scheduled: true, state }`  — abonimi ekzistues te Stripe mori
+ *     planin e ri; asgjë nuk u tarifua dhe nuk ka kartë për të shkruar.
+ *   · `{ ok, clientSecret, … }`         — duhet hapur arka, si te blerja.
+ *
+ * ⚠️  Te aplikacioni i paketuar nuk hapet fare: pagesat atje i kërkojnë
+ *     dyqanet për vete. I njëjti kufi si te `purchase`.
+ *
+ * @param {"month"|"year"} planId
+ */
+export async function extendSubscription(planId = "year") {
+  if (!stripeLejohet()) {
+    return {
+      ok: false,
+      notConfigured: true,
+      error: `Pagesat te aplikacioni kalojnë përmes ${STORE_LABEL[detectStore()]}.`,
+    };
+  }
+
+  try {
+    const pergjigje = await api.post("/me/subscription/extend", { planId });
+
+    /* Rruga A: ndryshimi u shkrua te Stripe, gjendja e re erdhi bashkë me të. */
+    if (pergjigje?.scheduled) {
+      return { ok: true, scheduled: true, planId, startsAt: pergjigje.startsAt, state: pergjigje };
+    }
+
+    if (!pergjigje?.clientSecret || !pergjigje?.publishableKey) {
+      return { ok: false, error: "Stripe nuk ktheu seancën e pagesës." };
+    }
+
+    return {
+      ok: true,
+      scheduled: false,
+      planId,
+      startsAt: pergjigje.startsAt ?? null,
+      trialDays: Number(pergjigje.trialDays) || 0,
+      clientSecret: pergjigje.clientSecret,
+      sessionId: pergjigje.sessionId,
+      publishableKey: pergjigje.publishableKey,
+      testMode: Boolean(pergjigje.testMode),
+    };
+  } catch (err) {
+    if (err instanceof ApiError && (err.status === 501 || err.status === 404)) {
+      return { ok: false, notConfigured: true, error: err.message };
+    }
+    /* `409` është përgjigje, jo defekt: "ky abonim rinovohet vetvetiu". */
+    return { ok: false, error: err?.message ?? "Zgjatja nuk u krye." };
+  }
+}
+
 /* ─────────────── arka brenda fletës ─────────────── */
 
 /**

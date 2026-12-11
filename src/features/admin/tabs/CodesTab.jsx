@@ -77,9 +77,9 @@ export function CodesTab() {
   const [afat, setAfat] = useState("10");
   const [shtim, setShtim] = useState(null);
 
-  const load = useCallback(async () => {
-    setBusy(true);
-    const res = await fetchPromoCodes();
+  /** Përgjigjja e serverit → ekrani. E përbashkët nga të tria vendet që lexojnë. */
+  const apliko = useCallback((res) => {
+    setBusy(false);
     if (res.ok) {
       setItems(res.items);
       setReady(res.ready);
@@ -87,12 +87,27 @@ export function CodesTab() {
     } else {
       setError(res.error);
     }
-    setBusy(false);
   }, []);
 
+  const load = useCallback(() => fetchPromoCodes().then(apliko), [apliko]);
+
+  /*
+   * ⚠️  LEXIMI I PARË RRI KËTU, I SHKRUAR GJATË.
+   *
+   *     Një thirrje e thjeshtë `load()` brenda efektit do të ishte më e
+   *     shkurtër, por shkruan gjendje para se vizatimi i parë të mbarojë dhe
+   *     nis një cikël të dytë. Këtu asgjë nuk shkruhet derisa serveri të
+   *     përgjigjet — dhe `anuluar` e mbyll rrugën kur tab-i mbyllet ndërkohë.
+   */
   useEffect(() => {
-    load();
-  }, [load]);
+    let anuluar = false;
+    fetchPromoCodes().then((res) => {
+      if (!anuluar) apliko(res);
+    });
+    return () => {
+      anuluar = true;
+    };
+  }, [apliko]);
 
   const shto = async () => {
     setShtim(null);
@@ -212,7 +227,10 @@ export function CodesTab() {
         }
         action={
           <button
-            onClick={load}
+            onClick={() => {
+              setBusy(true);
+              load();
+            }}
             aria-label="Rifresko"
             className="ag-press"
             style={{ ...sx.bareButton, color: T.sub, padding: 6, cursor: "pointer" }}
@@ -232,7 +250,20 @@ export function CodesTab() {
         )}
 
         {items.map((item) => (
-          <KodRresht key={item.code} item={item} onSave={ruaj} onRemove={hiq} />
+          /*
+           * ⚠️  ÇELËSI MBAN EDHE VLERAT, JO VETËM KODIN.
+           *
+           *     Fushat e rreshtit janë gjendje e tij; pa këtë, pas një ruajtjeje
+           *     do të duhej një efekt që t’i rishkruante ato nga jashtë — dhe
+           *     ai efekt nis një cikël të dytë vizatimi. Me çelëësin që ndryshon,
+           *     React e rilind rreshtin me vlerat e reja, pa asnjë efekt.
+           */
+          <KodRresht
+            key={`${item.code}:${item.days ?? ""}:${item.activateBy ?? ""}:${item.usedAt ?? ""}`}
+            item={item}
+            onSave={ruaj}
+            onRemove={hiq}
+          />
         ))}
       </Panel>
     </>
@@ -250,12 +281,6 @@ function KodRresht({ item, onSave, onRemove }) {
   const [dite, setDite] = useState(item.days === null ? "" : String(item.days));
   const [afat, setAfat] = useState(item.activateBy ?? "");
   const [ruajtur, setRuajtur] = useState(false);
-
-  /* Kur rreshti rifreskohet nga serveri, fushat ndjekin vlerën e vërtetë. */
-  useEffect(() => {
-    setDite(item.days === null ? "" : String(item.days));
-    setAfat(item.activateBy ?? "");
-  }, [item.days, item.activateBy]);
 
   const perdorur = Boolean(item.usedAt);
 

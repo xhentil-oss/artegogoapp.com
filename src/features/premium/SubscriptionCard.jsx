@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Crown, ExternalLink } from "lucide-react";
+import { Crown, ExternalLink, Plus } from "lucide-react";
 import { T, radii } from "../../theme/tokens.js";
 import { sx, circle } from "../../theme/styles.js";
-import { STATUS_LABEL, TRIAL_DAYS, formatDate } from "../../domain/subscription.js";
-import { cancelPath, openPortal } from "../../services/billing.js";
+import { PLANS, STATUS_LABEL, TRIAL_DAYS, formatDate, planById } from "../../domain/subscription.js";
+import { cancelPath, openPortal, stripeLejohet } from "../../services/billing.js";
+import { CheckoutSheet } from "./CheckoutSheet.jsx";
 import { useSession } from "../../store/SessionContext.jsx";
 import { Paywall } from "./Paywall.jsx";
 
@@ -14,8 +15,21 @@ import { Paywall } from "./Paywall.jsx";
  * mbetura dhe data e faturimit të radhës, plus anulimi ose rikthimi.
  */
 export function SubscriptionCard() {
-  const { subscriptionStatus, subscription, cancelSubscription, resumeSubscription } = useSession();
+  const {
+    subscriptionStatus,
+    subscription,
+    cancelSubscription,
+    resumeSubscription,
+    extendSubscription,
+    confirmCheckout,
+    paymentsReady,
+  } = useSession();
   const { status, plan, daysLeft, renewsAt, accessUntil } = subscriptionStatus;
+
+  /* Zgjatja: `null` · id-ja e planit që pritet · arka e hapur · mesazhi. */
+  const [zgjatje, setZgjatje] = useState(null);
+  const [arka, setArka] = useState(null);
+  const [lajm, setLajm] = useState(null);
 
   /* `null` · `"pyet"` (konfirmim) · `"pune"` (duke pritur serverin) */
   const [faza, setFaza] = useState(null);
@@ -58,6 +72,37 @@ export function SubscriptionCard() {
     if (!result?.ok) setGabim(result?.error ?? "Anulimi nuk u krye. Provo sërish.");
   };
 
+  /**
+   * ZGJATJA: blerje sot, nisje kur mbaron ai akses që ke.
+   *
+   * Serveri kthen dy gjëra të ndryshme, sepse bën dy gjëra të ndryshme:
+   * ose e ndryshon vetë abonimin që ekziston te Stripe (asgjë për të shtypur,
+   * asnjë kartë për të shkruar), ose kthen një arkë për kartën e re.
+   */
+  const zgjat = async (planId) => {
+    setZgjatje(planId);
+    setLajm(null);
+    const result = await extendSubscription(planId);
+    setZgjatje(null);
+
+    if (result?.ok && result.scheduled) {
+      setLajm({
+        mire: true,
+        text: `Gati. Plani ${planById(planId).label.toLowerCase()} nis më ${formatDate(
+          result.startsAt ?? accessUntil ?? renewsAt
+        )} — deri atëherë nuk tarifohesh.`,
+      });
+      return;
+    }
+
+    if (result?.ok && result.clientSecret) {
+      setArka(result);
+      return;
+    }
+
+    setLajm({ mire: false, text: result?.error ?? "Zgjatja nuk u krye. Provo sërish." });
+  };
+
   const rikthe = async () => {
     setFaza("pune");
     setGabim(null);
@@ -97,10 +142,48 @@ export function SubscriptionCard() {
 
   const trial = status === "trial";
   const cancelled = status === "cancelled";
+  /* Abonimi i blerë përpara kohe, që pret të nisë. */
+  const planifikuar = status === "scheduled";
   /* Dhurata e dhjetorit: nuk faturohet, nuk rinovohet, nuk anulohet. */
   const promo = status === "promo";
 
+  /*
+   * A mund të zgjatet ky abonim sot?
+   *
+   * ⚠️  VETËM TE FAQJA. Brenda aplikacionit të paketuar, Apple dhe Google e
+   *     kërkojnë që çdo blerje të kalojë nga faturimi i tyre; një arkë Stripe
+   *     brenda app-it e heq aplikacionin nga dyqani. I njëjti kufi që ndan
+   *     `purchase` te `services/billing.js`.
+   *
+   * ⚠️  KUFIRI 730 DITË nuk është kapriço: zgjatja mbahet nga një dritare
+   *     pritjeje te Stripe, dhe ajo nuk shkon më larg. Llogaritë me akses të
+   *     përjetshëm — shqyrtuesit, admini — nuk kanë pse ta shohin fare.
+   */
+  const mundZgjatet =
+    paymentsReady && stripeLejohet() && daysLeft >= 1 && daysLeft <= 730;
+
   return (
+    <>
+      {arka && (
+        <CheckoutSheet
+          session={arka}
+          plan={`${planById(arka.planId).price} · nis më ${formatDate(
+            arka.startsAt ?? accessUntil ?? renewsAt
+          )} · anulo kurdo te Profili`}
+          onBack={() => setArka(null)}
+          onDone={async (sessionId) => {
+            setArka(null);
+            await confirmCheckout(sessionId);
+            setLajm({
+              mire: true,
+              text: `Gati. Plani ${planById(arka.planId).label.toLowerCase()} nis më ${formatDate(
+                arka.startsAt ?? accessUntil ?? renewsAt
+              )} — deri atëherë nuk tarifohesh.`,
+            });
+          }}
+        />
+      )}
+
     <section
       style={{
         background: "linear-gradient(135deg, #1A1A2E, #2B1B4A)",
@@ -137,20 +220,22 @@ export function SubscriptionCard() {
 
       <Line
         label={
-          trial
-            ? "Prova mbaron pas"
-            : cancelled || promo || paFaturim
-              ? "Aksesi mbaron pas"
-              : "Rinovohet pas"
+          planifikuar
+            ? "Abonimi nis pas"
+            : trial
+              ? "Prova mbaron pas"
+              : cancelled || promo || paFaturim
+                ? "Aksesi mbaron pas"
+                : "Rinovohet pas"
         }
         value={`${daysLeft} ditë`}
       />
       <Line
         label={
-          cancelled || promo || paFaturim
-            ? "Aksesi deri më"
-            : trial
-              ? "Faturimi i parë"
+          planifikuar || trial
+            ? "Faturimi i parë"
+            : cancelled || promo || paFaturim
+              ? "Aksesi deri më"
               : "Faturimi i radhës"
         }
         value={formatDate(accessUntil ?? renewsAt)}
@@ -172,6 +257,41 @@ export function SubscriptionCard() {
         <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, lineHeight: 1.55, margin: "12px 0 0" }}>
           Muaji falas i dhjetorit. Nuk ka faturim dhe nuk ka çfarë të anulohet —
           pas datës së mësipërme vendos vetë nëse do të vazhdosh.
+        </p>
+      )}
+
+      {planifikuar && (
+        <p style={{ color: "rgba(255,255,255,0.6)", fontSize: 12, lineHeight: 1.55, margin: "12px 0 0" }}>
+          E ke blerë planin {plan?.label?.toLowerCase() ?? "e ri"} përpara kohe. Nuk tarifohesh
+          deri më {formatDate(accessUntil ?? renewsAt)} — ditët që ke tani nuk humbasin.
+        </p>
+      )}
+
+      {/*
+        ZGJATJA — kërkesë e klientes, 11 dhjetor 2026.
+
+        ⚠️  RRI KËTU, JO TE PAYWALL-I. Paywall-i është për kë nuk ka akses;
+            kjo është për kë e ka dhe do më shumë. Dikush me muajin falas deri
+            më 5 janar nuk e sheh kurrë paywall-in — dhe pikërisht ai ishte
+            njeriu që nuk kishte asnjë mënyrë të abonohej.
+
+        ⚠️  FSHIHET KUR ABONIMI ËSHTË BLERË TASHMË. Përndryshe i njëjti njeri
+            do të blinte dy herë të njëjtën gjë.
+      */}
+      {mundZgjatet && !planifikuar && (
+        <ExtendBlock busy={zgjatje} deri={accessUntil ?? renewsAt} onPick={zgjat} />
+      )}
+
+      {lajm && (
+        <p
+          style={{
+            color: lajm.mire ? "#C8EFD4" : "#FFB4A8",
+            fontSize: 12,
+            lineHeight: 1.55,
+            margin: "12px 0 0",
+          }}
+        >
+          {lajm.text}
         </p>
       )}
 
@@ -215,6 +335,7 @@ export function SubscriptionCard() {
       {/* Vetëm kur faturimin e mban vërtet një dyqan — shih `paFaturim`. */}
       {!paFaturim && !stripe && !cancelled && !promo && <ManageNotice />}
     </section>
+    </>
   );
 }
 
@@ -285,6 +406,71 @@ function CancelBlock({ faza, onAsk, onBack, onConfirm, until, trial }) {
         >
           Po, anulo
         </button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * ZGJAT ABONIMIN — dy plane, një premtim i qartë.
+ *
+ * ⚠️  DATA SHKRUHET, NUK NÌNKUPTOHET. Kërkesa e klientes e thotë
+ *     shprehimisht: përdoruesi duhet ta dijë se periudha e re i SHTOHET asaj
+ *     që ka. Një buton "Abonohu" pa datë do të linte pikërisht frikën që e
+ *     ndal njeriun — "a i humbas ditët që kam?" — pa përgjigje.
+ */
+function ExtendBlock({ busy, deri, onPick }) {
+  return (
+    <div
+      style={{
+        marginTop: 14,
+        paddingTop: 14,
+        borderTop: "1px solid rgba(255,255,255,0.10)",
+      }}
+    >
+      <div
+        style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 7,
+          color: "#fff",
+          fontSize: 13.5,
+          fontWeight: 800,
+          marginBottom: 5,
+        }}
+      >
+        <Plus size={14} color={T.gold} />
+        Zgjat abonimin
+      </div>
+      <p style={{ color: "rgba(255,255,255,0.62)", fontSize: 12, lineHeight: 1.55, margin: "0 0 11px" }}>
+        Blije tani — nis më {formatDate(deri)}, kur mbaron aksesi që ke. Periudha e re i
+        shtohet asaj; asnjë ditë nuk humbet dhe nuk tarifohesh deri atëherë.
+      </p>
+
+      <div style={{ display: "flex", gap: 8 }}>
+        {PLANS.map((p) => (
+          <button
+            key={p.id}
+            onClick={() => onPick(p.id)}
+            disabled={Boolean(busy)}
+            className="ag-press"
+            style={{
+              ...sx.bareButton,
+              flex: 1,
+              padding: "11px 10px",
+              borderRadius: radii.md,
+              border: "1px solid rgba(255,255,255,0.26)",
+              background: p.best ? "rgba(224,169,60,0.16)" : "transparent",
+              color: "#fff",
+              fontSize: 13,
+              fontWeight: 700,
+              opacity: busy ? 0.55 : 1,
+              cursor: busy ? "default" : "pointer",
+            }}
+          >
+            {busy === p.id ? "Pritni…" : `${p.label} · ${p.price}`}
+          </button>
+        ))}
       </div>
     </div>
   );

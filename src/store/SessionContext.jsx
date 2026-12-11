@@ -630,6 +630,25 @@ export function SessionProvider({ children }) {
   );
 
   /**
+   * Zgjat abonimin: blerje sot, nisje kur mbaron ai që ke.
+   *
+   * ⚠️  GJENDJA SHKRUHET VETËM KUR SERVERI E KA KRYER VËRTET PUNËN.
+   *     Kur kthehet një arkë për t'u hapur, `state` nuk ekziston ende — dhe
+   *     `fromServer(undefined)` do ta fshinte abonimin e dikujt që sapo
+   *     shtypi butonin. I njëjti kujdes si te `purchasePlan`.
+   */
+  const extendSubscription = useCallback(
+    async (planId = "year") => {
+      const result = await billing.extendSubscription(planId);
+      if (result.ok && result.scheduled && result.state) {
+        persistSubscription(fromServer(result.state));
+      }
+      return result;
+    },
+    [persistSubscription]
+  );
+
+  /**
    * Mbyllja e arkës: lexon gjendjen e re dhe e shkruan.
    *
    * ⚠️  NUK ËSHTË BURIMI I VËRTETË. Webhook-u i Stripe-it e shkruan abonimin
@@ -837,6 +856,7 @@ export function SessionProvider({ children }) {
       subscribe,
       redeemPromo,
       purchasePlan,
+      extendSubscription,
       confirmCheckout,
       restorePurchases,
       cancelSubscription,
@@ -876,6 +896,7 @@ export function SessionProvider({ children }) {
       subscribe,
       redeemPromo,
       purchasePlan,
+      extendSubscription,
       confirmCheckout,
       restorePurchases,
       cancelSubscription,

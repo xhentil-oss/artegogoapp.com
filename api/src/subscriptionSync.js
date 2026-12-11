@@ -87,8 +87,25 @@ function statusOf(subscription) {
   const state = subscription?.status;
   if (!PREMIUM_STATES.has(state)) return "expired";
   if (subscription?.cancel_at_period_end) return "cancelled";
-  return state === "trialing" ? "trial" : "active";
+  if (state !== "trialing") return "active";
+  /*
+   * Dy dritare të ndryshme, e njëjta gjendje te Stripe.
+   *
+   * Prova 3-ditore dhe abonimi i blerë që pret të nisë janë të dyja
+   * `trialing`. Pa dallimin poshtë, profili do t'i shkruante dikujt që sapo
+   * pagoi 228 € «Prova falas zgjat 3 ditë. Nuk faturohesh derisa të mbarojë.»
+   */
+  return eshteZgjatje(subscription) ? "scheduled" : "trial";
 }
+
+/**
+ * A është ky një abonim i blerë përpara kohe, që nis kur mbaron aksesi i sotëm?
+ *
+ * Shenja vendoset te `POST /me/subscription/extend` dhe jeton te Stripe-i, jo
+ * te databaza jonë — kështu e njohin njësoj edhe webhook-u, edhe kthimi i
+ * shfletuesit, edhe çdo rilexim i mëvonshëm i të njëjtit abonim.
+ */
+const eshteZgjatje = (subscription) => subscription?.metadata?.kind === "extension";
 
 /**
  * Çfarë ndodhi, duke krahasuar rreshtin para dhe pas.
@@ -230,7 +247,10 @@ async function applySubscription(subscription, options = {}) {
      * ri për të marrë tri ditë të tjera falas — pa fund, me të njëjtën llogari.
      */
     const trialUsedAt =
-      user.trial_used_at ?? (subscription?.status === "trialing" || trialEnd ? new Date() : null);
+      user.trial_used_at ??
+      ((subscription?.status === "trialing" || trialEnd) && !eshteZgjatje(subscription)
+        ? new Date()
+        : null);
 
     await connection.query(
       `UPDATE users
