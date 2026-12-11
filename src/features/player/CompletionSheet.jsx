@@ -270,8 +270,8 @@ function SaveSessionBox({ sequence, onSave }) {
 
         <p style={{ color: onDark.secondary, fontSize: 12.5, margin: "10px 0 12px", lineHeight: 1.5 }}>
           {downloaded
-            ? `«${saved}» ndodhet te Profili → Të shkarkuarat dhe dëgjohet edhe pa internet.`
-            : "Shkarkoje që ta dëgjosh edhe pa internet — del te Profili → Të shkarkuarat me këtë emër."}
+            ? `«${saved}» dëgjohet edhe pa internet — te Profili → Të krijuara.`
+            : "Shkarkoje që ta dëgjosh edhe pa internet — mbetet një rresht i vetëm, me këtë emër."}
         </p>
 
         <button

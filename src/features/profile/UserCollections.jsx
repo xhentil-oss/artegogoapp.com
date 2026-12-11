@@ -20,7 +20,7 @@ export function UserCollections() {
     removeSession,
     favoriteItems,
     downloadedItems,
-    downloadedSessions,
+    isDownloaded,
     removeDownload,
   } = useCollections();
   const { playItems, isLocked } = usePlayback();
@@ -51,13 +51,27 @@ export function UserCollections() {
    *     një. Hapat e një krijimi nuk dalin kurrë veç e veç me emrat e
    *     katalogut: ai nuk është emri me të cilin përdoruesi i kërkon.
    */
-  /* Vetëm krijimet e shkarkuara të plota i mbulojnë hapat e vet: një krijim
-     gjysmë i shkarkuar nuk e fsheh dot meditimin që është vërtet te pajisja. */
+  /*
+   * ⚠️  MBULON ÇDO KRIJIM, JO VETËM ATO TË SHKARKUARA TË PLOTA.
+   *
+   *     Më parë kushti ishte "krijimi i ka TË GJITHË hapat te pajisja".
+   *     Mjaftonte një hap i pashkarkuar — ose një i shkarkuar veçmas para se
+   *     seanca të ndërtohej — që të dy meditimet të rishfaqeshin te "Të
+   *     shkarkuarat" me emrat e katalogut, pikërisht ankesa e 11 dhjetorit:
+   *     "tek të krijuarat u ruajt «meditim», tek të shkarkuarat u ruajtën dy
+   *     meditime më vete".
+   *
+   *     Tani një meditim që ndodhet brenda një krijimi shfaqet vetëm aty, me
+   *     emrin e krijimit — dhe rreshti i krijimit e thotë vetë sa prej tij
+   *     dëgjohet pa internet.
+   */
   const brendaKrijimeve = new Set(
-    downloadedSessions.flatMap((session) => session.blocks.map((b) => b.id))
+    savedSessions.flatMap((session) => session.blocks.map((b) => b.id))
   );
   const downloadedSingles = downloadedItems.filter((item) => !brendaKrijimeve.has(item.id));
-  const shkarkuar = new Set(downloadedSessions.map((session) => session.id));
+
+  /** Sa hapa të një krijimi ndodhen te pajisja — 0, disa, ose të gjithë. */
+  const saPaInternet = (session) => session.blocks.filter((b) => isDownloaded(b.id)).length;
 
   const downloadedCount = downloadedSingles.length;
   const nothing =
@@ -103,7 +117,7 @@ export function UserCollections() {
                 label="Seanca jote"
                 title={session.name}
                 meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa${
-                  shkarkuar.has(session.id) ? " · pa internet" : ""
+                  offlineShenja(saPaInternet(session), session.blocks.length)
                 }`}
                 intent={session.blocks[0]?.intent}
                 locked={session.blocks.some(isLocked)}
@@ -158,6 +172,18 @@ export function UserCollections() {
       )}
     </>
   );
+}
+
+/**
+ * "· pa internet" kur seanca e plotë ndodhet te pajisja, "· 1/2 pa internet"
+ * kur vetëm një pjesë.
+ *
+ * ⚠️  Pjesa nuk rrumbullakoset në "pa internet": një seancë dy-hapëshe me një
+ *     hap të ruajtur ndalon në mes pikërisht atje ku premtimi matet.
+ */
+function offlineShenja(sa, gjithsej) {
+  if (sa === 0) return "";
+  return sa >= gjithsej ? " · pa internet" : ` · ${sa}/${gjithsej} pa internet`;
 }
 
 /** Kartë e zbrazët: kreu me ikonë dhe numër, poshtë hapi që e mbush. */

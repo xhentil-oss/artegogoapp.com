@@ -334,7 +334,7 @@ export function PlayerSheet({ sequence }) {
             Jepi një emër kësaj seance
           </div>
           <div style={{ color: "rgba(255,255,255,0.65)", fontSize: 11.5, marginBottom: 10 }}>
-            Me këtë emër do ta gjesh te Profili → Të shkarkuarat.
+            Me këtë emër do ta gjesh te Profili → Të krijuara.
           </div>
 
           <div style={{ display: "flex", gap: 8 }}>
