@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useMemo } from "react";
 import { STORAGE_KEYS } from "../services/storage.js";
 import { findMeditations } from "../services/contentRepository.js";
+import { removeOffline } from "../services/offlineAudio.js";
 import { usePersistentMap } from "../hooks/usePersistentMap.js";
 
 /**
@@ -77,14 +78,73 @@ export function CollectionsProvider({ children }) {
     [sessions]
   );
 
+  /**
+   * Heq një meditim nga pajisja: skedarin dhe shenjën bashkë.
+   *
+   * ⚠️  Të dyja, gjithmonë. Vetëm shenja do të linte megabajtët te telefoni
+   *     pa asnjë ekran që t'i tregonte; vetëm skedari do të linte një rresht
+   *     te "Të shkarkuarat" që premton dëgjim pa internet dhe nuk e mban.
+   */
+  const removeDownload = useCallback(
+    async (id) => {
+      await removeOffline(id);
+      downloads.update((prev) => {
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
+    },
+    [downloads]
+  );
+
+  /**
+   * Fshin një krijim — dhe bashkë me të, kopjen e tij pa internet.
+   *
+   * ⚠️  11 DHJETOR 2026: MË PARË MEDITIMET MBETESHIN, SECILI MË VETE.
+   *
+   *     Klientja krijoi një seancë me dy meditime, e quajti "Çlirim" dhe e
+   *     shkarkoi. Kur e fshiu krijimin, rreshti me emrin e saj u zhduk — por
+   *     dy meditimet rishfaqeshin te "Të shkarkuarat" me emrat e katalogut,
+   *     sikur t'i kishte shkarkuar një nga një. Ajo i fshiu si një gjë të
+   *     vetme; e vetmja gjë që dinte për ta ishte emri "Çlirim".
+   *
+   * ⚠️  Ato që i përmban një krijim tjetër NUK preken: aty shenja është ende
+   *     e vërtetë dhe skedari ende i nevojshëm.
+   *
+   *     Kufiri i njohur: një meditim i shkarkuar më vete dhe më pas i futur
+   *     brenda një krijimi ikën bashkë me krijimin. Shenja nuk e mban mend
+   *     prej nga erdhi, dhe ruajtja e saj do të kërkonte një regjistër të
+   *     dytë që duhet mbajtur në hap nga të dyja anët. Rishkarkimi është një
+   *     prekje; një gjurmues i prishur do të ishte përgjithmonë.
+   */
   const removeSession = useCallback(
-    (id) =>
+    (id) => {
+      const target = sessions.data[id];
+
       sessions.update((prev) => {
         const next = { ...prev };
         delete next[id];
         return next;
-      }),
-    [sessions]
+      });
+
+      const tjeret = new Set(
+        Object.values(sessions.data)
+          .filter((s) => s.id !== id)
+          .flatMap((s) => s.blockIds ?? [])
+      );
+      const vetem = (target?.blockIds ?? []).filter(
+        (blockId) => !tjeret.has(blockId) && downloads.data[blockId]
+      );
+      if (vetem.length === 0) return;
+
+      vetem.forEach((blockId) => removeOffline(blockId));
+      downloads.update((prev) => {
+        const next = { ...prev };
+        vetem.forEach((blockId) => delete next[blockId]);
+        return next;
+      });
+    },
+    [sessions, downloads]
   );
 
   /** Listat e zgjidhura, gati për t'u shfaqur te profili. */
@@ -121,6 +181,7 @@ export function CollectionsProvider({ children }) {
       favoriteItems,
       isDownloaded,
       toggleDownload,
+      removeDownload,
       downloadedItems,
       downloadedSessions,
       savedSessions,
@@ -133,6 +194,7 @@ export function CollectionsProvider({ children }) {
       favoriteItems,
       isDownloaded,
       toggleDownload,
+      removeDownload,
       downloadedItems,
       downloadedSessions,
       savedSessions,

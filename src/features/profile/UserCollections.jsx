@@ -15,8 +15,14 @@ import { CoverArt } from "../../components/art/CoverArt.jsx";
  * nuk ndihmon askënd.
  */
 export function UserCollections() {
-  const { savedSessions, removeSession, favoriteItems, downloadedItems, downloadedSessions } =
-    useCollections();
+  const {
+    savedSessions,
+    removeSession,
+    favoriteItems,
+    downloadedItems,
+    downloadedSessions,
+    removeDownload,
+  } = useCollections();
   const { playItems, isLocked } = usePlayback();
 
   /*
@@ -32,20 +38,28 @@ export function UserCollections() {
    */
 
   /*
-   * ⚠️  MEDITIMET E NJË KRIJIMI TË SHKARKUAR NUK LISTOHEN VETË.
+   * ⚠️  NJË KRIJIM I SHKARKUAR SHFAQET NJË HERË TË VETME — te "Të krijuara",
+   *     me emrin që i vuri përdoruesi, dhe me shenjën "pa internet".
    *
-   *     Një seancë me dy hapa jepte dy rreshta me emrat e katalogut, dhe
-   *     emri që i vuri përdoruesi nuk dukej askund — ndërsa pikërisht ai
-   *     është emri me të cilin ajo seancë kërkohet. Tani rreshti është një,
-   *     me atë emër. Një meditim i shkarkuar më vete mbetet aty ku ishte:
-   *     hiqen vetëm ata që një krijim i mbuluar tashmë i përmban.
+   *     Më parë dilte dy herë: një rresht te "Të krijuara" dhe një tjetër te
+   *     "Të shkarkuarat". Ideja ishte se njëra listë thotë ÇFARË ke ndërtuar
+   *     dhe tjetra ÇFARË dëgjohet pa internet — por në ekran dukej thjesht
+   *     si dyfishim, dhe klientja e tha troç më 11 dhjetor 2026: "bëje që të
+   *     shfaqet vetëm si e krijuar, me emrin që i vura unë".
+   *
+   *     Prandaj "Të shkarkuarat" mban vetëm meditimet e shkarkuara një nga
+   *     një. Hapat e një krijimi nuk dalin kurrë veç e veç me emrat e
+   *     katalogut: ai nuk është emri me të cilin përdoruesi i kërkon.
    */
+  /* Vetëm krijimet e shkarkuara të plota i mbulojnë hapat e vet: një krijim
+     gjysmë i shkarkuar nuk e fsheh dot meditimin që është vërtet te pajisja. */
   const brendaKrijimeve = new Set(
     downloadedSessions.flatMap((session) => session.blocks.map((b) => b.id))
   );
   const downloadedSingles = downloadedItems.filter((item) => !brendaKrijimeve.has(item.id));
+  const shkarkuar = new Set(downloadedSessions.map((session) => session.id));
 
-  const downloadedCount = downloadedSingles.length + downloadedSessions.length;
+  const downloadedCount = downloadedSingles.length;
   const nothing =
     savedSessions.length === 0 && favoriteItems.length === 0 && downloadedCount === 0;
 
@@ -88,7 +102,9 @@ export function UserCollections() {
                 key={session.id}
                 label="Seanca jote"
                 title={session.name}
-                meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa`}
+                meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa${
+                  shkarkuar.has(session.id) ? " · pa internet" : ""
+                }`}
                 intent={session.blocks[0]?.intent}
                 locked={session.blocks.some(isLocked)}
                 onPlay={() => playItems(session.blocks)}
@@ -123,27 +139,6 @@ export function UserCollections() {
         <>
           <SectionHead flush title="Të" accent="shkarkuarat" hint={`${downloadedCount}`} />
           <List>
-            {/*
-              * Krijimet e shkarkuara rrinë të parat, me emrin që u vuri
-              * përdoruesi.
-              *
-              * ⚠️  Shfaqen edhe këtu edhe te "Të krijuara", me qëllim: njëra
-              *     listë thotë ÇFARË ke ndërtuar, tjetra ÇFARË dëgjohet pa
-              *     internet. Njësoj si një meditim i preferuar dhe i
-              *     shkarkuar, që prej kohësh del te të dyja.
-              */}
-            {downloadedSessions.map((session) => (
-              <Item
-                key={`seanca-${session.id}`}
-                label="Seanca jote"
-                title={session.name}
-                meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa`}
-                intent={session.blocks[0]?.intent}
-                locked={session.blocks.some(isLocked)}
-                onPlay={() => playItems(session.blocks)}
-              />
-            ))}
-
             {downloadedSingles.map((item) => (
               <Item
                 key={item.id}
@@ -154,6 +149,8 @@ export function UserCollections() {
                 intent={item.intent}
                 locked={isLocked(item)}
                 onPlay={() => playItems(item)}
+                /* Hiqet nga pajisja pa u dashur të hapet vetë meditimi. */
+                onRemove={() => removeDownload(item.id)}
               />
             ))}
           </List>
