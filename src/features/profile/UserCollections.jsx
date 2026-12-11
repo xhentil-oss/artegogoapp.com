@@ -20,8 +20,10 @@ export function UserCollections() {
     removeSession,
     favoriteItems,
     downloadedItems,
+    downloadedSessions,
     isDownloaded,
     removeDownload,
+    removeSessionDownloads,
   } = useCollections();
   const { playItems, isLocked } = usePlayback();
 
@@ -73,7 +75,7 @@ export function UserCollections() {
   /** Sa hapa të një krijimi ndodhen te pajisja — 0, disa, ose të gjithë. */
   const saPaInternet = (session) => session.blocks.filter((b) => isDownloaded(b.id)).length;
 
-  const downloadedCount = downloadedSingles.length;
+  const downloadedCount = downloadedSingles.length + downloadedSessions.length;
   const nothing =
     savedSessions.length === 0 && favoriteItems.length === 0 && downloadedCount === 0;
 
@@ -153,6 +155,33 @@ export function UserCollections() {
         <>
           <SectionHead flush title="Të" accent="shkarkuarat" hint={`${downloadedCount}`} />
           <List>
+            {/*
+              * ⚠️  KRIJIMI I SHKARKUAR RRI EDHE KËTU — një rresht i vetëm, me
+              *     emrin që i vuri përdoruesi.
+              *
+              *     "Të krijuara" thotë ÇFARË ke ndërtuar; "Të shkarkuarat"
+              *     thotë ÇFARË dëgjohet pa internet. E njëjta seancë i përket
+              *     të dyjave, njësoj si një meditim i preferuar dhe i
+              *     shkarkuar. Ajo që nuk del kurrë këtu janë hapat e tij veç e
+              *     veç me emrat e katalogut.
+              *
+              *     Koshi këtu heq vetëm kopjen nga pajisja; krijimi mbetet te
+              *     lista e vet. Koshi te "Të krijuara" i heq të dyja.
+              */}
+            {downloadedSessions.map((session) => (
+              <Item
+                key={`seanca-${session.id}`}
+                label="Seanca jote"
+                title={session.name}
+                meta={`${totalMinutes(session.blocks)} min · ${session.blocks.length} hapa`}
+                intent={session.blocks[0]?.intent}
+                locked={session.blocks.some(isLocked)}
+                onPlay={() => playItems(session.blocks)}
+                onRemove={() => removeSessionDownloads(session.id)}
+                removeLabel={`Hiq «${session.name}» nga pajisja`}
+              />
+            ))}
+
             {downloadedSingles.map((item) => (
               <Item
                 key={item.id}
@@ -224,7 +253,7 @@ function List({ children }) {
  * Rreshti i listës — e njëjta formë si meditimi i bashkangjitur te postimet:
  * kapak katror, mbishkrim i vogël, titull, dhe poshtë çasti me kohëzgjatjen.
  */
-function Item({ label, title, meta, cover, intent, locked = false, onPlay, onRemove }) {
+function Item({ label, title, meta, cover, intent, locked = false, onPlay, onRemove, removeLabel }) {
   const colors = intentMeta(intent);
 
   return (
@@ -294,7 +323,7 @@ function Item({ label, title, meta, cover, intent, locked = false, onPlay, onRem
       {onRemove && (
         <button
           onClick={onRemove}
-          aria-label={`Fshi ${title}`}
+          aria-label={removeLabel ?? `Fshi ${title}`}
           className="ag-press"
           style={{ ...sx.bareButton, ...sx.center, width: 44, height: 44, flexShrink: 0 }}
         >

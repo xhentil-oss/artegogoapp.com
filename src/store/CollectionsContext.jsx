@@ -98,18 +98,64 @@ export function CollectionsProvider({ children }) {
   );
 
   /**
+   * Hapat e një krijimi që nuk i mban asnjë krijim tjetër — dhe çelësi i tij.
+   *
+   * ⚠️  KËRKOHET EDHE SIPAS ÇELËSIT, EDHE SIPAS `id`-së BRENDA.
+   *
+   *     Një krijim i sapo-ruajtur rri te harta me çelësin lokal (`s1765…`),
+   *     ndërsa `id`-ja brenda tij zëvendësohet me atë të serverit sapo kthehet
+   *     përgjigjja (`userData.js`). Për pak sekonda të dyja janë të vërteta
+   *     dhe ndryshojnë nga njëra-tjetra. Një kërkim i vetëm sipas çelësit e
+   *     humbiste krijimin pikërisht atëherë — fshije në atë çast dhe hapat e
+   *     tij mbeteshin te "Të shkarkuarat", secili me emrin e katalogut.
+   */
+  const hapatVetem = useCallback(
+    (id) => {
+      const gjetur = Object.entries(sessions.data).find(
+        ([key, session]) => key === id || session?.id === id
+      );
+      if (!gjetur) return { key: null, ids: [] };
+
+      const [key, target] = gjetur;
+      /* Ato që i përmban një krijim tjetër nuk preken: aty shenja është ende
+         e vërtetë dhe skedari ende i nevojshëm. */
+      const tjeret = new Set(
+        Object.entries(sessions.data)
+          .filter(([other]) => other !== key)
+          .flatMap(([, session]) => session.blockIds ?? [])
+      );
+      return { key, ids: (target.blockIds ?? []).filter((blockId) => !tjeret.has(blockId)) };
+    },
+    [sessions.data]
+  );
+
+  /** Heq nga pajisja hapat e një krijimi, pa e prekur vetë krijimin. */
+  const removeSessionDownloads = useCallback(
+    async (id) => {
+      const { ids } = hapatVetem(id);
+      const fshihen = ids.filter((blockId) => downloads.data[blockId]);
+      if (fshihen.length === 0) return;
+
+      await Promise.all(fshihen.map((blockId) => removeOffline(blockId)));
+      downloads.update((prev) => {
+        const next = { ...prev };
+        fshihen.forEach((blockId) => delete next[blockId]);
+        return next;
+      });
+    },
+    [hapatVetem, downloads]
+  );
+
+  /**
    * Fshin një krijim — dhe bashkë me të, kopjen e tij pa internet.
    *
    * ⚠️  11 DHJETOR 2026: MË PARË MEDITIMET MBETESHIN, SECILI MË VETE.
    *
-   *     Klientja krijoi një seancë me dy meditime, e quajti "Çlirim" dhe e
+   *     Klientja krijoi një seancë me dy meditime, e quajti "drita" dhe e
    *     shkarkoi. Kur e fshiu krijimin, rreshti me emrin e saj u zhduk — por
    *     dy meditimet rishfaqeshin te "Të shkarkuarat" me emrat e katalogut,
    *     sikur t'i kishte shkarkuar një nga një. Ajo i fshiu si një gjë të
-   *     vetme; e vetmja gjë që dinte për ta ishte emri "Çlirim".
-   *
-   * ⚠️  Ato që i përmban një krijim tjetër NUK preken: aty shenja është ende
-   *     e vërtetë dhe skedari ende i nevojshëm.
+   *     vetme; e vetmja gjë që dinte për ta ishte emri "drita".
    *
    *     Kufiri i njohur: një meditim i shkarkuar më vete dhe më pas i futur
    *     brenda një krijimi ikën bashkë me krijimin. Shenja nuk e mban mend
@@ -119,32 +165,25 @@ export function CollectionsProvider({ children }) {
    */
   const removeSession = useCallback(
     (id) => {
-      const target = sessions.data[id];
+      const { key, ids } = hapatVetem(id);
 
       sessions.update((prev) => {
         const next = { ...prev };
-        delete next[id];
+        delete next[key ?? id];
         return next;
       });
 
-      const tjeret = new Set(
-        Object.values(sessions.data)
-          .filter((s) => s.id !== id)
-          .flatMap((s) => s.blockIds ?? [])
-      );
-      const vetem = (target?.blockIds ?? []).filter(
-        (blockId) => !tjeret.has(blockId) && downloads.data[blockId]
-      );
-      if (vetem.length === 0) return;
+      const fshihen = ids.filter((blockId) => downloads.data[blockId]);
+      if (fshihen.length === 0) return;
 
-      vetem.forEach((blockId) => removeOffline(blockId));
+      fshihen.forEach((blockId) => removeOffline(blockId));
       downloads.update((prev) => {
         const next = { ...prev };
-        vetem.forEach((blockId) => delete next[blockId]);
+        fshihen.forEach((blockId) => delete next[blockId]);
         return next;
       });
     },
-    [sessions, downloads]
+    [hapatVetem, sessions, downloads]
   );
 
   /** Listat e zgjidhura, gati për t'u shfaqur te profili. */
@@ -182,6 +221,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       removeDownload,
+      removeSessionDownloads,
       downloadedItems,
       downloadedSessions,
       savedSessions,
@@ -195,6 +235,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       removeDownload,
+      removeSessionDownloads,
       downloadedItems,
       downloadedSessions,
       savedSessions,

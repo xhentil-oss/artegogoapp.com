@@ -319,6 +319,21 @@ const creations = {
       if (saved?.id) {
         item.id = saved.id;
         item.saved = true;
+
+        /*
+         * ⚠️  EDHE ÇELËSI I HARTËS NDRYSHON, jo vetëm `id` brenda.
+         *
+         *     Përndryshe seanca rri te `{ "s1765…": { id: "<uuid>" } }` —
+         *     dy të vërteta për të njëjtën gjë. Fshirja e mëvonshme nis nga
+         *     çelësi, pra do të dërgonte `DELETE /me/creations/s1765…`, që
+         *     serveri nuk e njeh: seanca do të rikthehej te lista në hapjen
+         *     e radhës, dhe pastrimi i shkarkimeve të saj nuk do të gjente
+         *     asgjë për të pastruar.
+         */
+        if (saved.id !== key) {
+          next[saved.id] = item;
+          delete next[key];
+        }
       }
     }
   },
