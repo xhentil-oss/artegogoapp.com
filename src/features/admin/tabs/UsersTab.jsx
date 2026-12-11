@@ -13,7 +13,7 @@ import { T, radii } from "../../../theme/tokens.js";
 import { sx } from "../../../theme/styles.js";
 import { MONTHS_SHORT } from "../../../lib/time.js";
 import { fetchAllUsers, fetchUserStats, fetchUsers } from "../../../services/adminApi.js";
-import { dataSot, downloadText, toCsv } from "../../../lib/csv.js";
+import { dataSot, downloadBlob, toXlsx } from "../../../lib/xlsx.js";
 import { isNative } from "../../../services/billing.js";
 import { Empty, Panel, TextInput } from "../AdminUI.jsx";
 
@@ -158,27 +158,39 @@ export function UsersTab() {
  * rreshta për kërkesë, ndaj 753 llogari bëhen katër kërkesa të njëpasnjëshme.
  * Kështu eksporti nuk kërkon asnjë rrugë të re te API-ja.
  */
+/*
+ * ⚠️  LLOJI I KOLONËS NUK ËSHTË ZBUKURIM.
+ *
+ *     Një datë e shkruar si tekst nuk renditet si datë te Excel-i — "1 janar"
+ *     bie para "2 dhjetorit" — dhe një numër si tekst nuk mblidhet dot.
+ *     Me llojin e deklaruar, kolona vjen e gatshme për renditje dhe shuma.
+ */
 const KOLONAT = [
   { key: "emri", label: "Emri" },
   { key: "email", label: "Email" },
-  { key: "regjistruar", label: "Regjistruar" },
+  { key: "regjistruar", label: "Regjistruar", type: "date" },
   { key: "abonimi", label: "Abonimi" },
   { key: "plani", label: "Plani" },
-  { key: "mbaron", label: "Mbaron më" },
-  { key: "seanca", label: "Seanca" },
-  { key: "minuta", label: "Minuta" },
-  { key: "varg", label: "Vargu" },
-  { key: "fundit", label: "Aktiv së fundi" },
+  { key: "mbaron", label: "Mbaron më", type: "date" },
+  { key: "seanca", label: "Seanca", type: "number" },
+  { key: "minuta", label: "Minuta", type: "number" },
+  { key: "varg", label: "Vargu", type: "number" },
+  { key: "fundit", label: "Aktiv së fundi", type: "date" },
   { key: "admin", label: "Admin" },
 ];
 
 const PLANET = { monthly: "Mujor", yearly: "Vjetor", lifetime: "I përjetshëm" };
 
-/** `2026-12-10` — Excel-i e njeh si datë dhe e rendit si datë, jo si tekst. */
-function iso(value) {
+/**
+ * Teksti i serverit → `Date`, ose bosh.
+ *
+ * Kthehet data vetë, jo teksti i saj: formatimin e bën Excel-i, sipas
+ * gjuhës së kompjuterit ku hapet skedari.
+ */
+function dita(value) {
   if (!value) return "";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "" : dataSot(date);
+  return Number.isNaN(date.getTime()) ? "" : date;
 }
 
 function rreshti(user) {
@@ -186,18 +198,18 @@ function rreshti(user) {
   return {
     emri: user.name ?? "",
     email: user.email ?? "",
-    regjistruar: iso(user.created_at),
+    regjistruar: dita(user.created_at),
     abonimi: !gjalle
       ? "Pa abonim"
       : user.subscription_status === "trial"
         ? "Në provë"
         : "Me abonim",
     plani: gjalle ? (PLANET[user.subscription_plan] ?? user.subscription_plan ?? "") : "",
-    mbaron: gjalle ? iso(user.subscription_end_at) : "",
+    mbaron: gjalle ? dita(user.subscription_end_at) : "",
     seanca: user.sessions ?? 0,
     minuta: user.minutes ?? 0,
     varg: user.streak ?? 0,
-    fundit: iso(user.last_active),
+    fundit: dita(user.last_active),
     admin: user.is_admin ? "Po" : "",
   };
 }
@@ -224,8 +236,16 @@ function ExportButton() {
       return;
     }
 
-    const csv = toCsv(KOLONAT, result.items.map(rreshti));
-    const ok = downloadText(`ndiej-perdoruesit-${dataSot()}.csv`, csv);
+    /*
+     * ⚠️  SULMI ME FORMULA NUK EKZISTON MË KËTU, dhe prandaj u hoq mbrojtja.
+     *
+     *     Te CSV-ja, një emër si `=HYPERLINK(…)` ekzekutohej sapo hapej
+     *     skedari, ndaj i vihej një apostrof përpara. Te `.xlsx` qelia e tekstit
+     *     është `inlineStr` — tekst i deklaruar si tekst. Excel-i nuk e lexon
+     *     kurrë si formulë, dhe apostrofi do t’i dukej njeriut te qelia.
+     */
+    const blob = toXlsx(KOLONAT, result.items.map(rreshti), "Përdoruesit");
+    const ok = downloadBlob(`ndiej-perdoruesit-${dataSot()}.xlsx`, blob);
     setGjendja(ok ? { krye: result.items.length } : { gabim: "Shkarkimi nuk u lejua." });
   };
 
