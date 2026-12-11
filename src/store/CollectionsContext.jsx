@@ -157,6 +157,12 @@ export function CollectionsProvider({ children }) {
    *     sikur t'i kishte shkarkuar një nga një. Ajo i fshiu si një gjë të
    *     vetme; e vetmja gjë që dinte për ta ishte emri "drita".
    *
+   * ⚠️  E PROVUAM EDHE NDARAZI — dhe klientja e ktheu mbrapsht po atë ditë:
+   *     dy koshat veç e veç e detyronin të prekte dy herë për të njëjtën
+   *     gjë, dhe hapat e mbetur rishfaqeshin me emrat e katalogut. Fshirja
+   *     mbetet një veprim i vetëm. Kush do vetëm kopjen nga pajisja e ka
+   *     koshin te "Të shkarkuarat", mbi vetë rreshtin e seancës.
+   *
    *     Kufiri i njohur: një meditim i shkarkuar më vete dhe më pas i futur
    *     brenda një krijimi ikën bashkë me krijimin. Shenja nuk e mban mend
    *     prej nga erdhi, dhe ruajtja e saj do të kërkonte një regjistër të
