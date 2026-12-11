@@ -8,7 +8,6 @@ import {
   Radio,
   RotateCcw,
   Sparkles,
-  Upload,
   Users,
 } from "lucide-react";
 import { T, layout, radii } from "../../theme/tokens.js";
@@ -18,7 +17,6 @@ import { padTop, padBottom } from "../../theme/responsive.js";
 import { resetAdmin } from "../../services/adminStore.js";
 import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
-import { MediaTab } from "./tabs/MediaTab.jsx";
 import { MeditationsTab } from "./tabs/MeditationsTab.jsx";
 import { ProgramsTab } from "./tabs/ProgramsTab.jsx";
 import { SeriesTab } from "./tabs/SeriesTab.jsx";
@@ -44,6 +42,12 @@ import { UsersTab } from "./tabs/UsersTab.jsx";
  *     meditimeve mbetet ai që është. Nëse ndonjëherë duhen sërish, gjenden
  *     te historiku i git-it — me gjithë rrugët e tyre te `adminApi`.
  *
+ *     U HOQ edhe "Media" (11 dhjetor 2026, kërkesë e klientes). Ishte një
+ *     ngarkues i mbetur nga prototipi: e thoshte vetë te kutia e tij se
+ *     skedari nuk ruhej askund. Media e vërtetë ngarkohet aty ku përdoret —
+ *     fotot e postimeve te "Komuniteti", audioja dhe kopertinat te
+ *     "Meditime". Rruga `/admin/media` mbetet: nga ajo kalojnë postimet.
+ *
  *     I pari është edhe ai që hapet kur paneli çelet pa një tab të kërkuar.
  */
 const PANEL_TABS = [
@@ -52,7 +56,6 @@ const PANEL_TABS = [
   { id: "live", label: "Live", icon: Radio, Component: LiveTab },
   { id: "meditations", label: "Meditime", icon: Headphones, Component: MeditationsTab },
   { id: "stats", label: "Statistika", icon: BarChart3, Component: StatsTab },
-  { id: "media", label: "Media", icon: Upload, Component: MediaTab },
   { id: "programs", label: "Programet", icon: CalendarDays, Component: ProgramsTab },
   { id: "series", label: "Të kuruara", icon: Sparkles, Component: SeriesTab },
 ];
