@@ -65,6 +65,9 @@ export function MeditationsTab() {
   const [gabimi, setGabimi] = useState(null);
   const [taxonomy, setTaxonomy] = useState({ techniques: [], categories: [] });
   const [gjendja, setGjendja] = useState(null);
+  /* A e njeh databaza kolonën `source`? Pa të, lista vjen e plotë dhe
+     fshirja është e mbyllur — shih 127_burimi_meditimeve.sql. */
+  const [burimi, setBurimi] = useState(true);
   /* `null` = asnjë formë e hapur; "new" = krijim; një id = redaktim. */
   const [hapur, setHapur] = useState(null);
 
@@ -73,6 +76,7 @@ export function MeditationsTab() {
     setDuke(false);
     if (result.ok) {
       setItems(result.items);
+      setBurimi(result.sourceReady);
       setGabimi(null);
     } else setGabimi(result.error);
   }, []);
@@ -91,8 +95,10 @@ export function MeditationsTab() {
     ]).then(([lista, taks, gjend]) => {
       if (cancelled) return;
       setDuke(false);
-      if (lista.ok) setItems(lista.items);
-      else setGabimi(lista.error);
+      if (lista.ok) {
+        setItems(lista.items);
+        setBurimi(lista.sourceReady);
+      } else setGabimi(lista.error);
       if (taks.ok) setTaxonomy(njohura(taks));
       setGjendja(gjend);
     });
@@ -190,11 +196,13 @@ export function MeditationsTab() {
       )}
 
       <Panel
-        title="Meditimet e mia"
+        title={burimi ? "Meditimet e mia" : "Të gjitha meditimet"}
         note={
           duke
             ? "Duke lexuar…"
-            : `${items.length} të shtuara nga paneli · të 244-tat e importit nuk preken këtu`
+            : burimi
+              ? `${items.length} të shtuara nga paneli · të importit nuk preken këtu`
+              : `${items.length} gjithsej · hape 127_burimi_meditimeve.sql te phpMyAdmin që lista të ndahet`
         }
       >
         {duke && items.length === 0 && (
@@ -211,6 +219,7 @@ export function MeditationsTab() {
             item={item}
             taxonomy={taxonomy}
             maxMB={gjendja?.maxMB}
+            fshihet={burimi}
             hapur={hapur === item.id}
             onOpen={() => setHapur(hapur === item.id ? null : item.id)}
             onSave={(vlerat) => ruaj(vlerat, item.id)}
@@ -239,7 +248,17 @@ function njohura({ techniques, categories }) {
 }
 
 /** Një rresht i listës, me formën e redaktimit që hapet poshtë tij. */
-function MeditationRow({ item, taxonomy, maxMB, hapur, onOpen, onSave, onPublish, onDelete }) {
+function MeditationRow({
+  item,
+  taxonomy,
+  maxMB,
+  fshihet,
+  hapur,
+  onOpen,
+  onSave,
+  onPublish,
+  onDelete,
+}) {
   /* Fshirja në dy hapa, si te `LiveTab` — por këtu kushton më shumë: rreshti
      fshihet bashkë me seancat e dëgjuara dhe të preferuarat e njerëzve. */
   const [pyet, setPyet] = useState(false);
@@ -322,6 +341,8 @@ function MeditationRow({ item, taxonomy, maxMB, hapur, onOpen, onSave, onPublish
           <Pencil size={15} color={hapur ? T.ink : T.faint} />
         </button>
 
+        {/* Pa kolonen `source` serveri e refuzon fshirjen; butoni nuk del. */}
+        {fshihet && (
         <button
           onClick={kerkoFshirjen}
           aria-label={pyet ? `Konfirmo fshirjen — ${item.title}` : `Fshi ${item.title}`}
@@ -344,6 +365,7 @@ function MeditationRow({ item, taxonomy, maxMB, hapur, onOpen, onSave, onPublish
           <Trash2 size={15} color={pyet ? "#fff" : T.faint} />
           {pyet && "Fshije"}
         </button>
+        )}
       </div>
 
       {!item.has_audio && (

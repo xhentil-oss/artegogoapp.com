@@ -343,7 +343,14 @@ export async function fetchMeditationsAdmin({ q = "", mine = false, limit = 100 
 
   try {
     const data = await api.get(`/admin/meditations?${params}`);
-    return { ok: true, items: data?.items ?? [], total: data?.total ?? 0 };
+    return {
+      ok: true,
+      items: data?.items ?? [],
+      total: data?.total ?? 0,
+      /* `false` = kolona `source` nuk është vendosur ende te databaza, pra
+         filtri "vetëm të miat" nuk zbatohet dot dhe lista vjen e plotë. */
+      sourceReady: data?.sourceReady !== false,
+    };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Meditimet nuk u lexuan dot." };
   }

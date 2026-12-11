@@ -109,6 +109,41 @@ const parashtesa = () => path.basename(audioDir().replace(/[\\/]+$/, "")) || "me
 /** Adresa publike e kopertinave. Relative — faqja dhe dosja rrinë te i njëjti host. */
 const coverBase = () => (process.env.COVER_BASE_URL || "/kopertina").replace(/\/+$/, "");
 
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  KUSH E SHTOI KËTË MEDITIM — kolona `source`
+ * ═══════════════════════════════════════════════════════════════
+ *
+ * ⚠️  RRUGA E AUDIOS NUK E THOTË DOT. Versioni i parë i këtij skedari i
+ *     shkruante skedarët te një dosje `panel/`, ndaj lista e panelit i
+ *     njihte me `audio_url LIKE 'panel/%'`. Pastaj audiot kaluan te
+ *     `public_html/meditime/<praktika>/` — pikërisht aty ku rrinë të 244-tat
+ *     e importit, dhe me qëllim, që `/audio/:id` të mos ketë dy rregulla.
+ *     Që nga ai çast rruga nuk ndan dot njërën nga tjetra: lista e panelit
+ *     dilte bosh edhe pse meditimi ishte shtuar e botuar si duhet.
+ *
+ *     Shenja tani rri te një kolonë e vetën, `source`: `'panel'` për ato që
+ *     i shton ky ekran, `'import'` për gjithçka që ishte më parë.
+ *
+ * ⚠️  Shërben edhe si dry te fshirja. Fshirja e një meditimi tërheq pas
+ *     vetes seancat e dëgjuara të njerëzve (`CASCADE`); duke e lejuar vetëm
+ *     mbi rreshtat `'panel'`, një prekje e gabuar nuk e cen historikun e
+ *     bibliotekës së importuar.
+ */
+let burimOk = null;
+
+async function kaBurim() {
+  if (burimOk === null) {
+    try {
+      const rows = await query("SHOW COLUMNS FROM meditations LIKE 'source'");
+      burimOk = rows.length > 0;
+    } catch {
+      burimOk = false;
+    }
+  }
+  return burimOk;
+}
+
 function mungesa() {
   if (multerMungon) return multerMungon;
   if (!audioDir()) return "AUDIO_DIR nuk është vendosur te cPanel → Setup Node.js App.";
@@ -364,8 +399,11 @@ adminRoutes.get("/meditations", async (req, res, next) => {
       params.push(`%${q}%`, `%${q}%`);
     }
     /* Vetëm ato të panelit, kur kërkohet: 244 rreshta nuk hyjnë te një ekran
-       telefoni, dhe ato që shtoi vetë klientja janë ato që do të ndreqë. */
-    if (req.query.mine === "1") where.push("m.audio_url LIKE 'panel/%'");
+       telefoni, dhe ato që shtoi vetë klientja janë ato që do të ndreqë.
+       Pa kolonën `source` filtri nuk zbatohet — më mirë lista e plotë, e
+       renditur nga më e reja, se sa një ekran bosh. */
+    const burim = await kaBurim();
+    if (req.query.mine === "1" && burim) where.push("m.`source` = 'panel'");
 
     const rows = await query(
       `SELECT m.id, m.title, m.subtitle, m.subgroup, m.narrator, m.duration_sec,
@@ -386,7 +424,13 @@ adminRoutes.get("/meditations", async (req, res, next) => {
       params
     );
 
-    res.json({ items: rows.map(publikues), total: total?.n ?? rows.length, limit, offset });
+    res.json({
+      items: rows.map(publikues),
+      total: total?.n ?? rows.length,
+      limit,
+      offset,
+      sourceReady: burim,
+    });
   } catch (err) {
     next(err);
   }
@@ -472,13 +516,16 @@ adminRoutes.post("/meditations", async (req, res, next) => {
     }
 
     const { id } = await one("SELECT UUID() AS id");
+    const burim = await kaBurim();
 
     await query(
       `INSERT INTO meditations
          (id, title, subtitle, technique_id, category_id, subgroup, narrator,
           duration_sec, audio_url, cover_url, description, benefits,
-          is_premium, is_block, published_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ${botohet ? "NOW()" : "NULL"})`,
+          is_premium, is_block, published_at${burim ? ", `source`" : ""})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ${
+         botohet ? "NOW()" : "NULL"
+       }${burim ? ", 'panel'" : ""})`,
       [
         id,
         f.title,
@@ -597,11 +644,20 @@ adminRoutes.post("/meditations/:id/publish", async (req, res, next) => {
  */
 adminRoutes.delete("/meditations/:id", async (req, res, next) => {
   try {
-    const result = await query("DELETE FROM meditations WHERE id = ? AND is_block = 0", [
-      req.params.id,
-    ]);
+    if (!(await kaBurim())) {
+      return res.status(409).json({
+        error: "Fshirja pret kolonën `source` — hape 127_burimi_meditimeve.sql te phpMyAdmin.",
+      });
+    }
+
+    const result = await query(
+      "DELETE FROM meditations WHERE id = ? AND is_block = 0 AND `source` = 'panel'",
+      [req.params.id]
+    );
     if ((result.affectedRows ?? 0) === 0) {
-      return res.status(404).json({ error: "Meditimi nuk u gjet." });
+      return res
+        .status(404)
+        .json({ error: "Fshihen vetëm meditimet e shtuara nga paneli." });
     }
     res.json({ ok: true });
   } catch (err) {
