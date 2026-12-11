@@ -79,23 +79,38 @@ export function CollectionsProvider({ children }) {
   );
 
   /**
-   * Heq një meditim nga pajisja: skedarin dhe shenjën bashkë.
+   * Heq nga pajisja një ose disa meditime: shenjat e para, skedarët pas.
    *
-   * ⚠️  Të dyja, gjithmonë. Vetëm shenja do të linte megabajtët te telefoni
-   *     pa asnjë ekran që t'i tregonte; vetëm skedari do të linte një rresht
-   *     te "Të shkarkuarat" që premton dëgjim pa internet dhe nuk e mban.
+   * ⚠️  RENDI NUK ËSHTË RASTËSOR — 11 DHJETOR 2026.
+   *
+   *     Më parë këtu pritej fshirja e skedarëve (`await`) dhe vetëm pastaj
+   *     hiqeshin shenjat. Kur `caches` vonohej — dhe vonohet, nën presion
+   *     hapësire ose brenda një WebView-i — klikimi te koshi nuk bënte
+   *     ASGJË të dukshme: ekrani priste një premtim që nuk kthehej, dhe
+   *     njeriu shtypte sërish mbi të njëjtin rresht.
+   *
+   *     Tani lista ndryshon menjëherë, sepse ajo është e vërteta që sheh
+   *     njeriu; skedari fshihet pas saj. Edhe po të dështojë fshirja e
+   *     skedarit, meditimi do të rishkarkohet pa humbje — kopja e vjetër
+   *     mbishkruhet nga e njëjta adresë-çelës.
    */
-  const removeDownload = useCallback(
-    async (id) => {
-      await removeOffline(id);
+  const removeDownloads = useCallback(
+    (ids) => {
+      const fshihen = (ids ?? []).filter((id) => downloads.data[id]);
+      if (fshihen.length === 0) return;
+
       downloads.update((prev) => {
         const next = { ...prev };
-        delete next[id];
+        fshihen.forEach((id) => delete next[id]);
         return next;
       });
+      fshihen.forEach((id) => removeOffline(id));
     },
     [downloads]
   );
+
+  /** Një i vetëm — e njëjta rrugë, që të mos ketë dy sjellje. */
+  const removeDownload = useCallback((id) => removeDownloads([id]), [removeDownloads]);
 
   /**
    * Hapat e një krijimi që nuk i mban asnjë krijim tjetër — dhe çelësi i tij.
@@ -127,23 +142,6 @@ export function CollectionsProvider({ children }) {
       return { key, ids: (target.blockIds ?? []).filter((blockId) => !tjeret.has(blockId)) };
     },
     [sessions.data]
-  );
-
-  /** Heq nga pajisja hapat e një krijimi, pa e prekur vetë krijimin. */
-  const removeSessionDownloads = useCallback(
-    async (id) => {
-      const { ids } = hapatVetem(id);
-      const fshihen = ids.filter((blockId) => downloads.data[blockId]);
-      if (fshihen.length === 0) return;
-
-      await Promise.all(fshihen.map((blockId) => removeOffline(blockId)));
-      downloads.update((prev) => {
-        const next = { ...prev };
-        fshihen.forEach((blockId) => delete next[blockId]);
-        return next;
-      });
-    },
-    [hapatVetem, downloads]
   );
 
   /**
@@ -179,17 +177,9 @@ export function CollectionsProvider({ children }) {
         return next;
       });
 
-      const fshihen = ids.filter((blockId) => downloads.data[blockId]);
-      if (fshihen.length === 0) return;
-
-      fshihen.forEach((blockId) => removeOffline(blockId));
-      downloads.update((prev) => {
-        const next = { ...prev };
-        fshihen.forEach((blockId) => delete next[blockId]);
-        return next;
-      });
+      removeDownloads(ids);
     },
-    [hapatVetem, sessions, downloads]
+    [hapatVetem, sessions, removeDownloads]
   );
 
   /** Listat e zgjidhura, gati për t'u shfaqur te profili. */
@@ -227,7 +217,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       removeDownload,
-      removeSessionDownloads,
+      removeDownloads,
       downloadedItems,
       downloadedSessions,
       savedSessions,
@@ -241,7 +231,7 @@ export function CollectionsProvider({ children }) {
       isDownloaded,
       toggleDownload,
       removeDownload,
-      removeSessionDownloads,
+      removeDownloads,
       downloadedItems,
       downloadedSessions,
       savedSessions,

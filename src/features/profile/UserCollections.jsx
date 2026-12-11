@@ -23,7 +23,7 @@ export function UserCollections() {
     downloadedSessions,
     isDownloaded,
     removeDownload,
-    removeSessionDownloads,
+    removeDownloads,
   } = useCollections();
   const { playItems, isLocked } = usePlayback();
 
@@ -177,7 +177,9 @@ export function UserCollections() {
                 intent={session.blocks[0]?.intent}
                 locked={session.blocks.some(isLocked)}
                 onPlay={() => playItems(session.blocks)}
-                onRemove={() => removeSessionDownloads(session.id)}
+                /* Hapat jepen drejtpërdrejt nga rreshti që u vizatua: asnjë
+                   kërkim te harta, asnjë mënyrë për të mos gjetur gjë. */
+                onRemove={() => removeDownloads(session.blocks.map((b) => b.id))}
                 removeLabel={`Hiq «${session.name}» nga pajisja`}
               />
             ))}
