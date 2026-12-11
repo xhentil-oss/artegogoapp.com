@@ -253,6 +253,12 @@ export async function purchase(planId = "year", { skipTrial = false } = {}) {
  *
  * @param {"month"|"year"} planId
  */
+const dataNga = (value) => {
+  if (!value) return null;
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? null : d;
+};
+
 export async function extendSubscription(planId = "year") {
   if (!stripeLejohet()) {
     return {
@@ -266,8 +272,15 @@ export async function extendSubscription(planId = "year") {
     const pergjigje = await api.post("/me/subscription/extend", { planId });
 
     /* Rruga A: ndryshimi u shkrua te Stripe, gjendja e re erdhi bashkë me të. */
+    /*
+     * ⚠️  DATA KTHEHET NË `Date` KËTU, TE KUFIRI.
+     *
+     *     JSON-i nuk ka tip date: `startsAt` mbërrin si tekst ISO. I gjithë
+     *     kodi i ekranit punon me `Date`, ndaj përkthimi bëhet një herë, aty
+     *     ku e dhëna hyn — jo te secili vend që e shfaq.
+     */
     if (pergjigje?.scheduled) {
-      return { ok: true, scheduled: true, planId, startsAt: pergjigje.startsAt, state: pergjigje };
+      return { ok: true, scheduled: true, planId, startsAt: dataNga(pergjigje.startsAt), state: pergjigje };
     }
 
     if (!pergjigje?.clientSecret || !pergjigje?.publishableKey) {
@@ -278,7 +291,7 @@ export async function extendSubscription(planId = "year") {
       ok: true,
       scheduled: false,
       planId,
-      startsAt: pergjigje.startsAt ?? null,
+      startsAt: dataNga(pergjigje.startsAt),
       trialDays: Number(pergjigje.trialDays) || 0,
       clientSecret: pergjigje.clientSecret,
       sessionId: pergjigje.sessionId,

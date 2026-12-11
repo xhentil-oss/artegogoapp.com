@@ -375,5 +375,23 @@ const MONTHS_SQ = [
  * `toLocaleDateString("sq-AL")` nuk është i besueshëm: shumë browser-a nuk
  * kanë të dhënat e gjuhës shqipe dhe bien te anglishtja pa paralajmërim.
  */
-export const formatDate = (date) =>
-  date ? `${date.getDate()} ${MONTHS_SQ[date.getMonth()]} ${date.getFullYear()}` : "";
+export const formatDate = (date) => {
+  if (!date) return "";
+
+  /*
+   * ⚠️  PRANON EDHE TEKST, JO VETËM `Date`.
+   *
+   *     Deri më 11 dhjetor 2026 ky funksion thirrte `date.getDate()` mbi
+   *     çfarëdo që i jepej. Çdo datë që vjen nga serveri është tekst ISO — JSON
+   *     nuk ka tip date — dhe një tekst nuk e ka atë metodë. Rezultati nuk
+   *     ishte një datë e shtrembër: ishte një përjashtim gjatë vizatimit, dhe
+   *     meqë aplikacioni s’ka rrjetë sigurie për gabime, React e hoqi të gjithë
+   *     pemën — ekran bosh. E pa klientja kur shtypi «Zgjat abonimin».
+   *
+   *     Prandaj kthimi bëhet këtu, një herë, për të gjitha thirrësit.
+   */
+  const d = date instanceof Date ? date : new Date(date);
+  if (Number.isNaN(d.getTime())) return "";
+
+  return `${d.getDate()} ${MONTHS_SQ[d.getMonth()]} ${d.getFullYear()}`;
+};
