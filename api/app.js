@@ -161,7 +161,7 @@ const EXPECTED = [
  *     ekrani nga cPanel-i: kthehen vetëm emrat që mungojnë, kurrë vlerat —
  *     `/health` është publik, dhe këto janë rrugë të brendshme disku.
  */
-const FEATURES = ["MEDIA_DIR", "MEDIA_BASE_URL", "AUDIO_DIR", "COVER_DIR"];
+const FEATURES = ["MEDIA_DIR", "MEDIA_BASE_URL", "AUDIO_DIR", "COVER_DIR", "ADMIN_EMAILS"];
 
 function config() {
   const present = (k) => (process.env[k] ?? "") !== "";

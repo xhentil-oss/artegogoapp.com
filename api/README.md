@@ -41,6 +41,7 @@ Te i njëjti ekran, seksioni **Environment variables**:
 | `AUDIO_BASE_URL` | ku ndodhen skedarët audio |
 | `AUDIO_DIR` | dosja NË DISK e audios — te ky server `/home2/appdrartegogo/public_html/meditime`. Paneli shkruan brenda saj te nën-dosja e praktikës. |
 | `COVER_DIR` | dosja NË DISK e kopertinave — `/home2/appdrartegogo/public_html/kopertina`. |
+| `ADMIN_EMAILS` | adresat që marrin vetvetiu admin dhe abonim të përhershëm, ndarë me presje. Zbatohet te regjistrimi dhe te çdo hyrje; verifikimi i email-it mbetet i detyrueshëm. Vlerat vendosen vetëm te cPanel — depoja është publike. |
 
 Për të gjeneruar një sekret:
 

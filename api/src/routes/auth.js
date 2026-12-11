@@ -21,6 +21,53 @@ function validate(email, password) {
   return null;
 }
 
+/* ═══════════════ LLOGARITË E PRIVILEGJUARA ═══════════════ */
+
+/**
+ * Adresat që marrin vetvetiu admin dhe abonim të përhershëm.
+ *
+ * ⚠️  VIJNË NGA MJEDISI, JO NGA KODI. Depoja e GitHub-it është publike:
+ *     një adresë e shkruar këtu do të ishte e lexueshme nga kushdo, dhe
+ *     bashkë me të edhe lista e saktë e llogarive që hapin gjithçka.
+ *     Vendosen te cPanel → Setup Node.js App → `ADMIN_EMAILS`, ndarë me
+ *     presje.
+ *
+ * ⚠️  VERIFIKIMI I EMAILIT MBETET I DETYRUESHËM edhe për to. Privilegji
+ *     i jepet llogarisë sapo krijohet, por hyrja hapet vetëm pasi të
+ *     klikohet link-u që shkon te ajo kuti postare. Ndryshe, kushdo që e
+ *     di adresën do të regjistrohej me të para të zotit dhe do të merrte
+ *     panelin bashkë me llogarinë.
+ */
+const privilegjuarat = () =>
+  (process.env.ADMIN_EMAILS || "")
+    .split(",")
+    .map((adresa) => adresa.trim().toLowerCase())
+    .filter(Boolean);
+
+const ePrivilegjuar = (email) => privilegjuarat().includes(email);
+
+/**
+ * I jep llogarisë admin-in dhe abonimin e përhershëm.
+ *
+ * Thirret te regjistrimi DHE te çdo hyrje: kështu rregulli vlen edhe për
+ * llogaritë që ekzistojnë nga më parë, dhe kthehet vetvetiu nëse abonimi
+ * skadon ose ndryshohet nga diku tjetër.
+ */
+async function jepPrivilegjet(id) {
+  await query(
+    `UPDATE users
+        SET is_admin              = 1,
+            is_premium            = 1,
+            subscription_status   = 'active',
+            subscription_plan     = 'lifetime',
+            subscription_start_at = COALESCE(subscription_start_at, NOW()),
+            subscription_end_at   = '2035-01-01 00:00:00',
+            trial_used_at         = COALESCE(trial_used_at, NOW())
+      WHERE id = ?`,
+    [id]
+  );
+}
+
 /* ═══════════════ VERIFIKIMI I EMAILIT ═══════════════ */
 
 /**
@@ -126,6 +173,10 @@ router.post("/register", async (req, res, next) => {
      *     vërtetë. Tani llogaria ekziston por nuk hapet: çelësi vjen me
      *     email-in, dhe vetëm kush e lexon atë adresë e merr.
      */
+    /* Admin dhe abonim i përhershëm, kur adresa është te `ADMIN_EMAILS`.
+       Hyrja hapet prapëseprapë vetëm pas verifikimit të email-it. */
+    if (ePrivilegjuar(clean)) await jepPrivilegjet(id);
+
     const dergimi = await sendVerification({ id, email: clean, name: emri }, req.ip);
 
     if (!dergimi.ok) {
@@ -183,6 +234,10 @@ router.post("/login", async (req, res, next) => {
      */
     const okPassword = row && (await verifyPassword(password, row.password_hash));
     if (!okPassword) return res.status(401).json({ error: "Email ose fjalëkalim i pasaktë." });
+
+    /* Rivendoset në çdo hyrje: një abonim i skaduar ose një ndryshim i
+       bërë diku tjetër nuk e heq dot privilegjin nga këto adresa. */
+    if (ePrivilegjuar(clean)) await jepPrivilegjet(row.id);
 
     /*
      * ⚠️  Kontrolli vjen PAS fjalëkalimit, jo para tij.
