@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { createPortal } from "react-dom";
 import { Crown, ExternalLink, Plus } from "lucide-react";
 import { T, radii } from "../../theme/tokens.js";
 import { sx, circle } from "../../theme/styles.js";
@@ -164,7 +165,20 @@ export function SubscriptionCard() {
 
   return (
     <>
-      {arka && (
+      {/*
+        ⚠️  ARKA DEL TE `document.body`, JO ATY KU RRI KY KOMPONENT.
+        
+            `.ag-fullscreen` është `position: fixed` por pa `left` dhe pa
+            `right`: gjerësia dhe ana e majtë i merr nga vendi ku do t’i binte
+            te rrjedha normale. Te paywall-i ai vend është kreu i faqes, ndaj
+            del sa tër ekrani. Këtu do t’i binte brenda kartelës së abonimit —
+            një kuti me `padding` brenda një kolone të ngushtë — dhe fleta do
+            të dilte e zhvendosur ose e prerë.
+        
+            Portali e nxjerr jashtë, drejt te trupi i faqes, pa e zhvendosur nga
+            pema e React-it: gjendja dhe thirrjet mbeten të këtij komponenti.
+      */}
+      {arka && createPortal(
         <CheckoutSheet
           session={arka}
           plan={`${planById(arka.planId).price} · nis më ${formatDate(
@@ -181,7 +195,8 @@ export function SubscriptionCard() {
               )} — deri atëherë nuk tarifohesh.`,
             });
           }}
-        />
+        />,
+        document.body
       )}
 
     <section
