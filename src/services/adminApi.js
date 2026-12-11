@@ -483,3 +483,71 @@ export async function fetchStats() {
     return { ok: false, error: err?.message ?? "Statistikat nuk u lexuan dot." };
   }
 }
+
+/* ─────────────── kodet e dhuratave ─────────────── */
+
+/**
+ * KODET QË JAPIN DITË FALAS.
+ *
+ * ⚠️  Lexohen vetëm kodet e fushatës së panelit. Të 300 kodet e dhjetorit
+ *     2026 rrinë jashtë kësaj liste me qëllim: ato kanë afatin e tyre të
+ *     premtuar (5 janar 2027) dhe nuk duhen prekur nga asnjë buton këtu.
+ *
+ * ⚠️  Asnjë kod nuk shkruhet te paketa e aplikacionit. Lista vjen nga
+ *     serveri, vetëm për llogari admin, dhe vetëm sa është paneli i hapur.
+ */
+export async function fetchPromoCodes() {
+  try {
+    const data = await api.get("/admin/promo-codes");
+    return {
+      ok: true,
+      ready: data?.ready !== false,
+      items: Array.isArray(data?.items) ? data.items : [],
+      used: Number(data?.used) || 0,
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Kodet nuk u lexuan dot." };
+  }
+}
+
+/**
+ * Shton kode të ngjitura.
+ *
+ * @param {object} p
+ * @param {string} p.codes       teksti i ngjitur — një kod për rresht ose me presje
+ * @param {number|null} p.days   sa ditë falas jep secili (null = vendoset më vonë)
+ * @param {number|null} p.activateDays  brenda sa ditësh duhet aktivizuar (null = pa afat)
+ */
+export async function addPromoCodes({ codes, days = null, activateDays = null }) {
+  try {
+    const data = await api.post("/admin/promo-codes", { codes, days, activateDays });
+    return {
+      ok: true,
+      added: data?.added ?? [],
+      duplicates: data?.duplicates ?? [],
+      invalid: data?.invalid ?? [],
+    };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Kodet nuk u shtuan." };
+  }
+}
+
+/** Ndryshon ditët ose afatin e një kodi të pashlyer. */
+export async function updatePromoCode(code, patch) {
+  try {
+    const data = await api.put(`/admin/promo-codes/${encodeURIComponent(code)}`, patch);
+    return { ok: true, item: data?.item ?? null };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ndryshimi nuk u ruajt." };
+  }
+}
+
+/** Heq një kod që nuk është përdorur ende. */
+export async function deletePromoCode(code) {
+  try {
+    await api.del(`/admin/promo-codes/${encodeURIComponent(code)}`);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Heqja dështoi." };
+  }
+}

@@ -197,7 +197,15 @@ export function fromServer(state) {
 export const PROMO_FROM = new Date("2026-12-04T00:00:00+01:00");
 export const PROMO_UNTIL = new Date("2027-01-05T23:59:59+01:00");
 
-/** A është kjo oferta ende e hapur? */
+/**
+ * A është kjo oferta ende e hapur?
+ *
+ * ⚠️  NUK E VENDOS MË NËSE SHFAQET KUTIA E KODIT (11 dhjetor 2026).
+ *
+ *     Kutia rri gjithmonë, sepse kodet e panelit krijohen kur të duash dhe
+ *     secili mban ditët e veta. Kjo funksion mbetet si gjurmë e dritares së
+ *     fushatës së dhjetorit, të cilën serveri vazhdon ta zbatojë për të.
+ */
 export const promoOpen = (now = new Date()) => now >= PROMO_FROM && now <= PROMO_UNTIL;
 
 /** Krijon një abonim të ri, që nis me provën falas. */

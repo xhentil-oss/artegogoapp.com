@@ -3,7 +3,7 @@ import { AlertCircle, Bell, Check, CreditCard, Crown, Gift, Unlock } from "lucid
 import { T, layout, radii } from "../../theme/tokens.js";
 import { sx } from "../../theme/styles.js";
 import { padBottom } from "../../theme/responsive.js";
-import { PLANS, TRIAL_DAYS, planById, planNote, planPrice, promoOpen, trialTimeline } from "../../domain/subscription.js";
+import { PLANS, TRIAL_DAYS, planById, planNote, planPrice, trialTimeline } from "../../domain/subscription.js";
 import { useNavigation } from "../../store/NavigationContext.jsx";
 import { useSession } from "../../store/SessionContext.jsx";
 import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
@@ -87,7 +87,6 @@ export function UpsellSheet() {
     confirmCheckout,
     restorePurchases,
     subscription,
-    canAdmin,
     paymentsReady,
   } = useSession();
 
@@ -113,17 +112,18 @@ export function UpsellSheet() {
 
 
   /*
-   * Kutia e kodit shfaqet VETËM brenda dritares së fushatës.
+   * Kutia e kodit rri GJITHMONË.
    *
-   * ⚠️  Jashtë saj nuk ka pse të ekzistojë: do të ishte një fushë që refuzon
-   *     çdo gjë që shkruhet në të, dhe njerëzit do të kërkonin kode që askush
-   *     nuk i jep më. Fjalën e fundit e ka serveri — kjo vendos vetëm pamjen.
+   * ⚠️  Deri më 11 dhjetor 2026 shfaqej vetëm brenda dritares së fushatës së
+   *     dhjetorit (`promoOpen()`), sepse atëherë ekzistonte një fushatë e
+   *     vetme me një afat të vetëm. Tani kodet krijohen nga paneli kur të
+   *     duash, me ditët e tyre, dhe një kuti që zhduket më 5 janar do të
+   *     linte pa derë çdo kod të dhënë pas asaj date.
    *
-   * ⚠️  Administratorja e sheh edhe para nisjes, që fushata të provohet
-   *     para se të nisë e jo ditën kur nis. Serveri e lejon po ashtu, vetëm
-   *     për `is_admin`.
+   *     Fjalën e fundit e ka serveri: kodi kalon ose bie atje, sipas ditëve
+   *     dhe afatit të rreshtit të vet.
    */
-  const promo = promoOpen() || canAdmin;
+  const promo = true;
 
   /**
    * A është përdorur tashmë prova?
@@ -356,8 +356,17 @@ export function UpsellSheet() {
               <Gift size={16} color={T.gold} style={{ flexShrink: 0 }} />
               <span style={{ color: T.ink, fontSize: 14, fontWeight: 700 }}>Ke një kod dhuratë?</span>
             </div>
+            {/*
+              ⚠️  PA DATË KËTU.
+
+                  Rreshti thoshte "deri më 5 janar 2027" — e vërtetë vetëm për
+                  kodet e asaj fushate. Kodet e panelit japin secili ditët e
+                  veta (30, 40, sa të vendoset), ndaj një datë e ngulitur do të
+                  ishte premtim i rremë për shumicën e tyre. Sa ditë hap kodi
+                  e thotë serveri kur pranohet.
+            */}
             <p style={{ color: T.sub, fontSize: 12.5, lineHeight: 1.5, margin: "0 0 10px" }}>
-              Hap gjithçka falas deri më 5 janar 2027. Një kod, një llogari.
+              Hap gjithçka falas për kohëzgjatjen e kodit. Një kod, një llogari.
             </p>
 
             <div style={{ display: "flex", gap: 8 }}>
@@ -370,13 +379,14 @@ export function UpsellSheet() {
                        Këtu qëndroi për pak `4657BAC8` — kodi i parë i listës —
                        dhe ai do të shkonte te çdo telefon si dhuratë falas për
                        të parin që e provonte. Vargu më poshtë nuk ekziston te
-                       asnjë nga 300 kodet. */
+                       asnjë kod, as te të 300-tat e dhjetorit, as te ato
+                       që shton paneli. */
                 placeholder="P.SH. AB12CD34"
                 maxLength={8}
                 autoCapitalize="characters"
                 autoCorrect="off"
                 spellCheck={false}
-                aria-label="Kodi i muajit falas"
+                aria-label="Kodi i dhuratës"
                 style={{
                   flex: 1,
                   minWidth: 0,

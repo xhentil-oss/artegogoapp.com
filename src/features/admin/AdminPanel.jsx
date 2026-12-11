@@ -3,6 +3,7 @@ import {
   ArrowLeft,
   BarChart3,
   CalendarDays,
+  Gift,
   Headphones,
   MessageCircle,
   Radio,
@@ -24,6 +25,7 @@ import { StatsTab } from "./tabs/StatsTab.jsx";
 import { CommunityTab } from "./tabs/CommunityTab.jsx";
 import { LiveTab } from "./tabs/LiveTab.jsx";
 import { UsersTab } from "./tabs/UsersTab.jsx";
+import { CodesTab } from "./tabs/CodesTab.jsx";
 
 /**
  * Tabet e panelit.
@@ -48,6 +50,11 @@ import { UsersTab } from "./tabs/UsersTab.jsx";
  *     fotot e postimeve te "Komuniteti", audioja dhe kopertinat te
  *     "Meditime". Rruga `/admin/media` mbetet: nga ajo kalojnë postimet.
  *
+ *     U SHTUA "Kodet" (11 dhjetor 2026, kërkesë e klientes): kodet e
+ *     dhuratave, me ditët falas që jep secili dhe afatin brenda të cilit
+ *     duhet aktivizuar. Kodet e fushatës së dhjetorit nuk duken atje — ato
+ *     kanë afatin e tyre të premtuar dhe nuk preken nga paneli.
+ *
  *     I pari është edhe ai që hapet kur paneli çelet pa një tab të kërkuar.
  */
 const PANEL_TABS = [
@@ -56,6 +63,7 @@ const PANEL_TABS = [
   { id: "live", label: "Live", icon: Radio, Component: LiveTab },
   { id: "meditations", label: "Meditime", icon: Headphones, Component: MeditationsTab },
   { id: "stats", label: "Statistika", icon: BarChart3, Component: StatsTab },
+  { id: "codes", label: "Kodet", icon: Gift, Component: CodesTab },
   { id: "programs", label: "Programet", icon: CalendarDays, Component: ProgramsTab },
   { id: "series", label: "Të kuruara", icon: Sparkles, Component: SeriesTab },
 ];

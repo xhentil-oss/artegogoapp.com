@@ -42,6 +42,7 @@ const live = optional("./src/routes/live");
 const series = optional("./src/routes/series");
 const meditations = optional("./src/routes/meditations");
 const stats = optional("./src/routes/stats");
+const promo = optional("./src/routes/promo");
 
 /**
  * API-JA E ARTE GOGO-S
@@ -199,6 +200,7 @@ if (live) api.use("/admin", live.adminRoutes);
 if (series) api.use("/admin", series.adminRoutes);
 if (meditations) api.use("/admin", meditations.adminRoutes);
 if (stats) api.use("/admin", stats.adminRoutes);
+if (promo) api.use("/admin", promo.adminRoutes);
 /* Kartelat e sesioneve live lexohen nga të gjithë — nën `/content`, si feed-i. */
 if (live) api.use("/content", live.publicRoutes);
 /* Seritë e kuruara — lexohen nga të gjithë, shkruhen vetëm nga admini. */

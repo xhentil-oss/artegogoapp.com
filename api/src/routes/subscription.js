@@ -302,16 +302,52 @@ const PROMO = {
   until: new Date("2027-01-05T23:59:59+01:00"),
 };
 
-/** Deri kur vlen dhurata për dikë që e shlyen tani. */
+/** Deri kur vlen dhurata e dhjetorit për dikë që e shlyen tani. */
 const fundi = () => PROMO.until;
 
 /**
- * Shlyen një kod dhe hap muajin falas.
+ * ═══════════════ KODET E PANELIT ═══════════════
  *
- * Tri kushte, dhe secili ka arsyen e vet:
+ * Fushata e dytë (11 dhjetor 2026) nuk ka një afat të vetëm për të gjithë:
+ * secili kod mban ditët e veta dhe afatin e vet, të vendosura nga klientja te
+ * Admin → "Kodet". Rregulli, pra, lexohet nga rreshti, jo nga ky skedar.
+ *
+ * ⚠️  KODET E DHJETORIT NUK E NDJEKIN KËTË RRUGË.
+ *
+ *     Ato mbajnë `campaign = 'dhjetor2026'` dhe `days IS NULL`, dhe vazhdojnë
+ *     të japin akses deri më 5 janar 2027 — pikërisht siç u premtua te 300
+ *     letrat që janë tashmë nëpër duar. Degëzimi poshtë është i vetmi vend ku
+ *     dy fushatat ndahen.
+ */
+const DITA_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * A ka rrotulluar `128_kodet_e_dhuratave.sql`?
+ *
+ * Pa këtë kontroll, një `SELECT days` para migrimit do ta rrëzonte edhe
+ * shlyerjen e kodeve të dhjetorit — një fushatë e gjallë e prishur nga një
+ * kolonë që ende nuk ekziston.
+ */
+let ditetOk = null;
+async function kaDitet() {
+  if (ditetOk === null) {
+    try {
+      const rows = await query("SHOW COLUMNS FROM promo_codes LIKE 'days'");
+      ditetOk = rows.length > 0;
+    } catch {
+      ditetOk = false;
+    }
+  }
+  return ditetOk;
+}
+
+/**
+ * Shlyen një kod dhe hap aksesin falas.
+ *
+ * Kushtet, dhe secili ka arsyen e vet:
  *   · kodi ekziston dhe nuk është përdorur   → "një kod, një herë"
- *   · llogaria nuk ka marrë kod tjetër       → 300 kode, jo 300 muaj për një njeri
- *   · jemi brenda dritares së fushatës       → dhuratë, jo derë e hapur përgjithmonë
+ *   · llogaria nuk ka marrë kod tjetër       → kode të shumta, jo muaj të shumtë për një njeri
+ *   · kodi është brenda afatit të vet        → dhuratë, jo derë e hapur përgjithmonë
  */
 router.post("/promo", async (req, res, next) => {
   const code = String(req.body?.code ?? "").trim().toUpperCase();
@@ -321,23 +357,8 @@ router.post("/promo", async (req, res, next) => {
     return res.status(400).json({ error: "Kodi ka 8 shenja, shkronja dhe numra." });
   }
 
-  /*
-   * ⚠️  ADMINI E PROVON EDHE JASHTË DRITARES.
-   *
-   *     Pa këtë, fushata nuk provohej dot derisa të vinte 5 dhjetori — pra do
-   *     të zbulohej e prishur pikërisht ditën kur treqind njerëz presin ta
-   *     përdorin. Vlen VETËM për llogari me `is_admin = 1` te databaza, dhe
-   *     kodi shlyhet vërtet: prova e djeg një kod, si çdo shlyerje tjetër.
-   */
   const now = new Date();
-  if (!req.user?.is_admin) {
-    if (now < PROMO.from) {
-      return res.status(403).json({ error: "Oferta nis më 4 dhjetor. Provo sërish atëherë." });
-    }
-    if (now > PROMO.until) {
-      return res.status(403).json({ error: "Oferta ka mbaruar më 5 janar 2027." });
-    }
-  }
+  const meDite = await kaDitet();
 
   const connection = await pool.getConnection();
   try {
@@ -346,8 +367,9 @@ router.post("/promo", async (req, res, next) => {
     /* `FOR UPDATE` e mbyll rreshtin: dy telefona me të njëjtin kod në të
        njëjtin çast nuk e marrin dot të dy. */
     const [[kodi]] = await connection.query(
-      `SELECT code, used_at FROM promo_codes WHERE code = ? AND campaign = ? FOR UPDATE`,
-      [code, PROMO.campaign]
+      `SELECT code, campaign, used_at${meDite ? ", `days`, activate_by" : ""}
+         FROM promo_codes WHERE code = ? FOR UPDATE`,
+      [code]
     );
 
     if (!kodi) {
@@ -359,13 +381,64 @@ router.post("/promo", async (req, res, next) => {
       return res.status(409).json({ error: "Ky kod është përdorur tashmë." });
     }
 
+    /* ── Cilës fushate i përket ky kod, dhe deri kur vlen dhurata e tij ── */
+
+    const iDhjetorit = kodi.campaign === PROMO.campaign;
+    const ditet = meDite && kodi.days !== null ? Number(kodi.days) : 0;
+    let fund;
+
+    if (iDhjetorit) {
+      /*
+       * ⚠️  ADMINI E PROVON EDHE JASHTË DRITARES.
+       *
+       *     Pa këtë, fushata nuk provohej dot derisa të vinte 5 dhjetori — pra
+       *     do të zbulohej e prishur pikërisht ditën kur treqind njerëz presin
+       *     ta përdorin. Vlen VETËM për llogari me `is_admin = 1`, dhe kodi
+       *     shlyhet vërtet: prova e djeg një kod, si çdo shlyerje tjetër.
+       */
+      if (!req.user?.is_admin) {
+        if (now < PROMO.from) {
+          await connection.rollback();
+          return res.status(403).json({ error: "Oferta nis më 4 dhjetor. Provo sërish atëherë." });
+        }
+        if (now > PROMO.until) {
+          await connection.rollback();
+          return res.status(403).json({ error: "Oferta ka mbaruar më 5 janar 2027." });
+        }
+      }
+      fund = fundi();
+    } else {
+      /*
+       * ⚠️  PA DITË, PA DHURATË.
+       *
+       *     Një kod i shtuar te paneli pa u vendosur sa ditë jep nuk hap
+       *     asgjë. Alternativa — një vlerë e parazgjedhur — do të thoshte se
+       *     kodi jep diçka që askush nuk e vendosi me vetëdije.
+       */
+      if (ditet <= 0) {
+        await connection.rollback();
+        return res.status(409).json({ error: "Ky kod nuk është gati ende. Shkruaj te ne." });
+      }
+      if (kodi.activate_by && now > new Date(kodi.activate_by) && !req.user?.is_admin) {
+        await connection.rollback();
+        return res.status(403).json({ error: "Afati i aktivizimit të këtij kodi ka kaluar." });
+      }
+      fund = new Date(now.getTime() + ditet * DITA_MS);
+    }
+
+    /*
+     * Një llogari, një kod PËR ÇDO FUSHATË.
+     *
+     * Filtri mban fushatën e vetë kodit: kush mori muajin e dhjetorit nuk
+     * mbetet i përjashtuar nga një dhuratë e mëvonshme, dhe anasjelltas.
+     */
     const [[tashme]] = await connection.query(
       `SELECT code FROM promo_codes WHERE used_by = ? AND campaign = ? LIMIT 1`,
-      [req.userId, PROMO.campaign]
+      [req.userId, kodi.campaign]
     );
     if (tashme) {
       await connection.rollback();
-      return res.status(409).json({ error: "Kjo llogari e ka marrë tashmë muajin falas." });
+      return res.status(409).json({ error: "Kjo llogari e ka marrë tashmë këtë dhuratë." });
     }
 
     const [[user]] = await connection.query(
@@ -379,7 +452,7 @@ router.post("/promo", async (req, res, next) => {
      *     Pa këtë, kush kishte paguar një vit do ta shkëmbente atë me një muaj
      *     — dhe kodi do të digjej për asgjë. Më mirë të mos pranohet fare.
      */
-    if (hasPremium(user) && new Date(user.subscription_end_at) >= fundi()) {
+    if (hasPremium(user) && new Date(user.subscription_end_at) >= fund) {
       await connection.rollback();
       return res.status(409).json({
         error: "Ti ke tashmë akses përtej kësaj oferte. Kodi mbeti i papërdorur.",
@@ -396,7 +469,7 @@ router.post("/promo", async (req, res, next) => {
               subscription_end_at = ?,
               cancelled_at = NULL
         WHERE id = ?`,
-      [fundi(), req.userId]
+      [fund, req.userId]
     );
 
     await connection.query(
@@ -409,7 +482,7 @@ router.post("/promo", async (req, res, next) => {
     await record(connection, req.userId, "promo_redeemed", {
       plan: "monthly",
       price: 0,
-      note: code,
+      note: iDhjetorit ? code : `${code} · ${ditet} ditë`,
     });
 
     await connection.commit();
