@@ -147,31 +147,43 @@ export function CollectionsProvider({ children }) {
   );
 
   /**
-   * Fshin një krijim nga "Të krijuara" — dhe asgjë tjetër.
+   * Fshin një krijim — dhe bashkë me të, kopjen e tij pa internet.
    *
-   * ⚠️  SHKARKIMI NUK PREKET. KËRKESË E KLIENTES, 11 DHJETOR 2026:
-   *     "dua që të jetë veç e veç fshirja".
+   * ⚠️  11 DHJETOR 2026: MË PARË MEDITIMET MBETESHIN, SECILI MË VETE.
    *
-   *     Një ditë më parë e provuam të kundërtën: fshirja e krijimit hiqte
-   *     bashkë me të edhe kopjen pa internet. Ishte e rregullt vetëm nëse
-   *     njeriu i mendon të dyja si një gjë — dhe ajo nuk i mendon ashtu. Secila
-   *     listë ka koshin e vet dhe secili kosh heq vetëm atë që ka përpara.
+   *     Klientja krijoi një seancë me dy meditime, e quajti "drita" dhe e
+   *     shkarkoi. Kur e fshiu krijimin, rreshti me emrin e saj u zhduk — por
+   *     dy meditimet rishfaqeshin te "Të shkarkuarat" me emrat e katalogut,
+   *     sikur t'i kishte shkarkuar një nga një. Ajo i fshiu si një gjë të
+   *     vetme; e vetmja gjë që dinte për ta ishte emri "drita".
    *
-   *     Pasojë e ditur, jo e harruar: pas fshirjes së krijimit, hapat e tij
-   *     mbeten te "Të shkarkuarat" secili me emrin e vet — sepse skedarët janë
-   *     vërtet te pajisja dhe emri që i mbante bashkë nuk ekziston më. Kush
-   *     i do të dyja, heq të parin shkarkimin dhe pastaj krijimin.
+   *     Kufiri i njohur: një meditim i shkarkuar më vete dhe më pas i futur
+   *     brenda një krijimi ikën bashkë me krijimin. Shenja nuk e mban mend
+   *     prej nga erdhi, dhe ruajtja e saj do të kërkonte një regjistër të
+   *     dytë që duhet mbajtur në hap nga të dyja anët. Rishkarkimi është një
+   *     prekje; një gjurmues i prishur do të ishte përgjithmonë.
    */
   const removeSession = useCallback(
     (id) => {
-      const { key } = hapatVetem(id);
+      const { key, ids } = hapatVetem(id);
+
       sessions.update((prev) => {
         const next = { ...prev };
         delete next[key ?? id];
         return next;
       });
+
+      const fshihen = ids.filter((blockId) => downloads.data[blockId]);
+      if (fshihen.length === 0) return;
+
+      fshihen.forEach((blockId) => removeOffline(blockId));
+      downloads.update((prev) => {
+        const next = { ...prev };
+        fshihen.forEach((blockId) => delete next[blockId]);
+        return next;
+      });
     },
-    [hapatVetem, sessions]
+    [hapatVetem, sessions, downloads]
   );
 
   /** Listat e zgjidhura, gati për t'u shfaqur te profili. */
