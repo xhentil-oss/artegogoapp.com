@@ -49,6 +49,28 @@ const MAX_RETRIES = 2;
 
 const IDLE = { id: null, status: "idle", reason: null };
 
+/**
+ * Adresa e figurës me një çast të kërkuar — që kutia të mos rrijë gri.
+ *
+ * ⚠️  `preload = "auto"` NUK MJAFTON TE WEBVIEW-i I ANDROID-IT.
+ *
+ *     Skedari shkarkohet dhe kohëzgjatja njihet — te telefoni i klientes
+ *     shiriti tregonte 1:51 — por asnjë kuadro nuk pikturohet derisa të
+ *     shtypet "Luaj". Pasoja: një drejtkëndësh gri me një trekëndësh në
+ *     mes, aty ku duhej të ishte meditimi.
+ *
+ *     `#t=0.1` e detyron shfletuesin të kërkojë atë çast, dhe kërkimi e
+ *     pikturon kuadron. Fragmenti nuk i dërgohet kurrë serverit, ndaj as
+ *     adresa e nënshkruar dhe as kopja jashtë linje nuk preken.
+ *
+ * ⚠️  VETËM PËR FIGURËN. Një mp3 nuk ka çfarë të pikturojë, dhe `#t`
+ *     thjesht do t'ia hiqte dhjetëshen e parë të sekondës së zërit.
+ */
+const meKuadroTePare = (result) =>
+  result.kind === "video" && !String(result.url).includes("#")
+    ? `${result.url}#t=0.1`
+    : result.url;
+
 export function useTrackAudio(meditationId) {
   const elRef = useRef(null);
   /** Përdoruesi shtypi "Luaj" para se lidhja të mbërrinte. */
@@ -200,7 +222,7 @@ export function useTrackAudio(meditationId) {
         return;
       }
 
-      el.src = result.url;
+      el.src = meKuadroTePare(result);
       el.load();
       readyRef.current = true;
       setDuration(0);
