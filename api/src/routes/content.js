@@ -30,6 +30,10 @@ const router = express.Router();
 const MEDITATION_FIELDS = `
   m.id, m.title, m.subtitle, m.subgroup, m.narrator, m.duration_sec,
   m.cover_url, m.description, m.benefits, m.is_premium, m.average_rating, m.rating_count,
+  /* Çelësi i freskisë së kopertinës — shih mediaUrl() te src/services/api.js.
+     Pa të, një kopertinë e zëvendësuar me të njëjtin emër mbetet e vjetër në
+     kujtesën e shfletuesit me ditë të tëra. */
+  m.updated_at,
   (m.video_url IS NOT NULL) AS has_video,
   m.is_daily_featured, m.is_short_daily, m.is_morning_ritual,
   t.slug AS technique_slug, t.name AS technique_name,

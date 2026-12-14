@@ -23,6 +23,7 @@ import {
   uploadMeditationAudio,
   uploadMeditationCover,
 } from "../../../services/adminApi.js";
+import { mediaUrl } from "../../../services/api.js";
 import { CATEGORY_BY_SLUG, TECHNIQUE_BY_SLUG } from "../../../services/taxonomy.js";
 import {
   Empty,
@@ -278,7 +279,9 @@ function MeditationRow({
       <div style={{ display: "flex", alignItems: "center", gap: 11 }}>
         {item.cover_url ? (
           <img
-            src={item.cover_url}
+            /* `mediaUrl` i jep rrugës strehën e serverit: te aplikacioni nativ
+               rrënja është pakoja, ku kopertina e sapongarkuar nuk ndodhet. */
+            src={mediaUrl(item.cover_url, item.updated_at ?? null)}
             alt=""
             style={{ width: 40, height: 40, borderRadius: radii.md, objectFit: "cover", flexShrink: 0 }}
           />

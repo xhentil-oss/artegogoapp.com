@@ -75,7 +75,7 @@ const publik = express.Router();
 publik.get("/series", async (_req, res, next) => {
   try {
     const rows = await query(
-      `SELECT s.id, s.title, s.intent, s.cover_url, s.display_order
+      `SELECT s.id, s.title, s.intent, s.cover_url, s.display_order, s.updated_at
          FROM curated_series s
         WHERE EXISTS (SELECT 1 FROM curated_series_items i WHERE i.series_id = s.id)
         ORDER BY s.display_order, s.created_at`

@@ -1,4 +1,4 @@
-import { api, onTokenChange } from "./api.js";
+import { api, onTokenChange, mediaUrl } from "./api.js";
 import { PHASES, PHASE_BY_DB, replaceBlocks } from "../data/blocks.js";
 import { replaceCatalog } from "../domain/classification.js";
 import { TECHNIQUE_BY_SLUG, CATEGORY_BY_SLUG, intentForCategory, intentFor } from "./taxonomy.js";
@@ -121,9 +121,16 @@ function toItem(row) {
     /* Kategoria e para; teknika kur ajo mungon (këngët). Shih `intentFor`. */
     intent: intentFor(categoryId, TECHNIQUE_BY_SLUG[row.technique_slug] ?? null),
     subTheme: row.subgroup ?? "Të tjera",
-    /* Kopertina e vërtetë, nëse databaza e mban. `null` → karta vizaton
-       peizazhin procedural, siç bënte gjithmonë. */
-    cover: row.cover_url ?? null,
+    /*
+     * Kopertina e vërtetë, nëse databaza e mban. `null` → karta vizaton
+     * peizazhin procedural, siç bënte gjithmonë.
+     *
+     * `mediaUrl` e lidh me serverin: te aplikacioni nativ një rrugë si
+     * `/kopertina/x.jpeg` do të kërkohej brenda vetë pakos, ku ndodhen vetëm
+     * figurat e ditës së ndërtimit. `updated_at` e shkund kujtesën kur një
+     * kopertinë zëvendësohet me të njëjtin emër.
+     */
+    cover: mediaUrl(row.cover_url ?? null, row.updated_at ?? null),
     /*
      * A është ky meditim video.
      *
@@ -253,9 +260,12 @@ function ndajMedian(row) {
       : [];
 
   const video = lista.find((m) => m.type === "video");
-  if (video) return { images: [], video: video.url };
+  if (video) return { images: [], video: mediaUrl(video.url) };
 
-  return { images: lista.filter((m) => m.type === "image").map((m) => m.url), video: null };
+  return {
+    images: lista.filter((m) => m.type === "image").map((m) => mediaUrl(m.url)),
+    video: null,
+  };
 }
 
 function toPost(row) {
@@ -387,7 +397,7 @@ function toSeries(row) {
     id: row.id,
     title: row.title,
     intent: row.intent ?? "calm",
-    cover: row.cover_url ?? null,
+    cover: mediaUrl(row.cover_url ?? null, row.updated_at ?? null),
     ids: Array.isArray(row.items) ? row.items : [],
   };
 }
@@ -409,6 +419,9 @@ export async function refreshSeries() {
 
 /** Kur u lexua feed-i i fundit — për `refreshFeedIfStale`. */
 let feedReadAt = 0;
+
+/** Kur u lexua katalogu i fundit — për rifreskimin te kthimi në plan të parë. */
+let katalogLexuarMe = 0;
 
 /**
  * Rilexon vetëm feed-in — pas botimit, fshirjes, ose hyrjes/daljes.
@@ -493,6 +506,7 @@ export async function refreshMeditations() {
 
   const items = rows.map(toItem);
   replaceCatalog(items);
+  katalogLexuarMe = Date.now();
   commitCatalog({ ok: true, count: items.length });
   return items;
 }
@@ -523,6 +537,7 @@ export async function hydrateCatalog() {
     serverSeries = series;
     if (feed) feedReadAt = Date.now();
     if (blocks) replaceBlocks(blocks);
+    katalogLexuarMe = Date.now();
 
     /*
      * Një përgjigje bosh nuk e zëvendëson fallback-un.
@@ -557,4 +572,36 @@ export async function hydrateCatalog() {
     commitCatalog(keq);
     return keq;
   }
+}
+
+/**
+ * Sa gjatë mbetet i vlefshëm katalogu i lexuar — nën këtë, kthimi në plan të
+ * parë nuk kërkon asgjë.
+ */
+const KATALOGU_I_VJETER_MS = 5 * 60 * 1000;
+
+/**
+ * RIFRESKIM KUR APLIKACIONI KTHEHET NË PLAN TË PARË.
+ *
+ * ⚠️  Te telefoni aplikacioni nuk mbyllet — minimizohet. Pa këtë, një meditim
+ *     i shtuar te paneli nuk dukej derisa sistemi ta vriste procesin, sepse
+ *     `hydrateCatalog()` rrjedh vetëm te nisja e ftohtë. Tani mjafton të dalësh
+ *     e të kthehesh: titujt, përshkrimet, kopertinat dhe meditimet e reja vijnë
+ *     brenda sekondash, pa version të ri te Play ose App Store.
+ *
+ * ⚠️  Me afat, jo në çdo kthim: shiriti i poshtëm dhe mbyllja e tastierës e
+ *     ndezin `visibilitychange` dhjetëra herë në ditë.
+ *
+ * ⚠️  Dështimi rri i heshtur: `refreshMeditations` nuk e zëvendëson kurrë
+ *     katalogun me një përgjigje bosh, ndaj një rrjet i këputur te kthimi nuk
+ *     prek asgjë nga ç'është në ekran.
+ */
+if (typeof document !== "undefined") {
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    if (Date.now() - katalogLexuarMe < KATALOGU_I_VJETER_MS) return;
+    katalogLexuarMe = Date.now(); /* para kërkesës — që dy ngjarje të njëpasnjëshme të mos lexojnë dy herë */
+    refreshMeditations();
+    refreshSeries();
+  });
 }

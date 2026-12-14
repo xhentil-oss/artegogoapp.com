@@ -29,6 +29,57 @@ const BASE = import.meta.env?.VITE_API_URL ?? "/api";
 /** Sa pritet një përgjigje para se të dorëzohemi. */
 const TIMEOUT_MS = 15000;
 
+/**
+ * Origjina e serverit — bosh te web-i, e plotë te aplikacioni nativ.
+ *
+ * ⚠️  KËTU ISHTE DEFEKTI I KOPERTINAVE TË REJA (14 dhjetor 2026).
+ *
+ *     Databaza e mban kopertinën si `/kopertina/emri.jpeg` — rrugë ndaj
+ *     rrënjës. Te `app.drartegogo.com` ajo rrënjë është serveri, dhe figura
+ *     vjen. Te aplikacioni i telefonit rrënja është VETË APLIKACIONI
+ *     (`https://localhost`), ku ndodhen vetëm kopertinat që ishin aty ditën
+ *     që u ndërtua pakoja. Pra çdo meditim i shtuar pas asaj dite dilte pa
+ *     figurë — dhe asnjë ngarkim te cPanel nuk e ndreqte dot, sepse telefoni
+ *     nuk e pyeste fare serverin.
+ */
+const ORIGJINA = (() => {
+  const base = import.meta.env?.VITE_API_URL;
+  if (!base || base.startsWith("/")) return "";
+  try {
+    return new URL(base).origin;
+  } catch {
+    return "";
+  }
+})();
+
+/**
+ * Rruga e një skedari media si adresë që hapet nga kudo.
+ *
+ * @param {string|null} path rruga nga databaza, p.sh. `/kopertina/x.jpeg`
+ * @param {string|number|null} version çelës freskie — `updated_at` i rreshtit
+ * @returns {string|null}
+ */
+export function mediaUrl(path, version = null) {
+  if (!path) return path ?? null;
+  /* Adresa të plota, `data:` dhe `blob:` nuk preken. */
+  if (/^(https?:|data:|blob:|capacitor:)/i.test(path)) return path;
+
+  const rruga = `${ORIGJINA}${path.startsWith("/") ? "" : "/"}${path}`;
+  if (!version) return rruga;
+
+  /*
+   * Çelësi i freskisë — për kopertinat që ZËVENDËSOHEN me të njëjtin emër.
+   *
+   * Pa të, shfletuesi dhe WebView-i e mbajnë figurën e vjetër në kujtesë
+   * me ditë: adresa nuk ndryshoi, pra për ta nuk ndryshoi asgjë. Me `?v=`
+   * të lidhur me çastin e redaktimit, adresa e re lexohet një herë të vetme
+   * dhe pastaj mbahet sërish në kujtesë — pra pa trafik të kotë.
+   */
+  const çelesi = String(version).replace(/\D/g, "").slice(0, 14);
+  if (!çelesi) return rruga;
+  return `${rruga}${rruga.includes("?") ? "&" : "?"}v=${çelesi}`;
+}
+
 /*
  * Token-i mbahet edhe në kujtesë, jo vetëm te `localStorage`.
  *
