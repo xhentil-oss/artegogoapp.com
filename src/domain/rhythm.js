@@ -79,6 +79,18 @@ export const dayNumber = (habitsData, todayKey) =>
  *
  * ⚠️  KALENDARI, JO PRAKTIKA (kërkesë e klientes, 10 dhjetor 2026).
  *
+ * ⚠️  DHE NGA DITA E PARË E SECILIT, JO NGA 1970 (14 dhjetor 2026).
+ *
+ *     Deri atë ditë numëroheshin ditët nga 1970-01-01, pra të njëjtat për
+ *     këdo. Klientja hapi tri llogari me "dita 3", "dita 4" dhe "dita 17"
+ *     dhe të trija treguan të njëjtat tre meditime — sepse ishte e njëjta
+ *     datë. Tani spiranca është dita kur u hap llogaria (`users.created_at`),
+ *     ndaj dita 1 e secilit jep zërin e parë dhe numri te unaza përputhet me
+ *     atë që sheh në ekran.
+ *
+ *     E njëjta spirancë përdoret te serveri (`api/src/routes/notifications.js`),
+ *     përndryshe njoftimi premton një meditim dhe kartela hap një tjetër.
+ *
  *     Deri tani tre meditimet zgjidheshin me `dayNumber()`, pra me ditët e
  *     praktikuara. Pasoja ishte se kush nuk i hapte sot, i gjente po ato
  *     nesër, dhe pasnesër, derisa t'i kryente — "ritmi ditor" rrinte i
@@ -98,7 +110,21 @@ export const dayNumber = (habitsData, todayKey) =>
  *     kohore nuk hyjnë fare në llogari, dhe rezultati ndërron saktësisht në
  *     mesnatë.
  */
-export const rotationDay = (date = new Date()) =>
-  Math.floor(
+const diteNgaEpoka = (vlera) => {
+  const [y, m, d] = String(vlera).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+};
+
+export const rotationDay = (date = new Date(), startedAt = null) => {
+  const sot = Math.floor(
     Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / 86400000
-  ) + 1;
+  );
+
+  const nisja = startedAt ? diteNgaEpoka(startedAt) : null;
+  if (nisja === null) return sot + 1;
+
+  /* Një datë hapjeje "në të ardhmen" — ora e serverit përpara asaj të
+     telefonit — nuk duhet të japë ditë zero a negative. */
+  return Math.max(1, sot - nisja + 1);
+};

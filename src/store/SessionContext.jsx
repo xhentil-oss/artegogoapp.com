@@ -88,6 +88,11 @@ export function SessionProvider({ children }) {
         setAccount(savedAccount);
         /* E drejta e admin-it vjen bashkë me llogarinë, nga serveri. */
         setAdminView(Boolean(savedAccount.isAdmin));
+        /* Dhe pastaj, pa e penguar ekranin: data e hapjes — spiranca e ritmit
+           ditor — lexohet nga serveri. Shih `services/auth.js`. */
+        auth.syncAccount().then((fresh) => {
+          if (!cancelled && fresh) setAccount(fresh);
+        });
       } else if (savedProfile?.name && !savedProfile.email) {
         /*
          * Pajisje që e kishte aplikacionin PARA se të shtohej llogaria.

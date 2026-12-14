@@ -158,8 +158,10 @@ async function sendPush(userId, notification) {
 
 async function runReminders() {
   const rows = await query(
+    /* `u.created_at`: spiranca e ritmit — njoftimi duhet të premtojë
+       pikërisht meditimin që hap kartela. Shih `rotationDay`. */
     `SELECT r.user_id, r.reminder_type, r.time_of_day, r.on_mon, r.on_tue, r.on_wed,
-            r.on_thu, r.on_fri, r.on_sat, r.on_sun, u.timezone, u.name
+            r.on_thu, r.on_fri, r.on_sat, r.on_sun, u.timezone, u.name, u.created_at
        FROM reminders r
        JOIN users u ON u.id = r.user_id
       WHERE r.is_enabled = 1`
@@ -179,7 +181,7 @@ async function runReminders() {
     if (due > minutes || minutes - due > WINDOW_MIN) continue;
 
     const slot = SLOT_BY_REMINDER[row.reminder_type];
-    const meditation = await pickForSlot(row.user_id, slot, date);
+    const meditation = await pickForSlot(row.user_id, slot, date, row.created_at);
     if (!meditation) continue;
 
     const created = await createNotification({

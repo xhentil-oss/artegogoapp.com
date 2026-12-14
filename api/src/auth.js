@@ -85,8 +85,9 @@ async function requireAuth(req, res, next) {
   try {
     const payload = jwt.verify(token, secret());
     const user = await one(
+      /* `created_at`: spiranca e ritmit ditor — shih `routes/notifications.js`. */
       `SELECT id, email, name, is_admin, is_premium, subscription_end_at, timezone, session_id,
-              skip_session_lock
+              skip_session_lock, created_at
          FROM users WHERE id = ?`,
       [payload.sub]
     );

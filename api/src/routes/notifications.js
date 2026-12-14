@@ -48,9 +48,39 @@ const FUSHAT_E_MEDITIMIT = `m.id, m.title, m.subgroup, m.duration_sec, m.is_prem
  *     Pa pyetje te databaza: data mjafton, dhe një `SELECT` më pak për çdo
  *     njoftim do të thotë një gjë më pak që dështon te cron-i i mëngjesit.
  */
-function rotationDay(localDate) {
-  const [y, m, d] = String(localDate).slice(0, 10).split("-").map(Number);
-  return Math.floor(Date.UTC(y, m - 1, d) / 86400000) + 1;
+const diteNgaEpoka = (data) => {
+  const [y, m, d] = String(data).slice(0, 10).split("-").map(Number);
+  if (!y || !m || !d) return null;
+  return Math.floor(Date.UTC(y, m - 1, d) / 86400000);
+};
+
+/**
+ * Dita e rrotullimit për një përdorues të caktuar.
+ *
+ * ⚠️  NUMËROHET NGA DITA E TIJ E PARË (14 dhjetor 2026).
+ *
+ *     Më parë numëroheshin ditët nga 1970-01-01, të njëjta për këdo — pra
+ *     tri llogari me "dita 3", "dita 4" dhe "dita 17" merrnin të njëjtat tre
+ *     meditime, sepse ishte e njëjta datë. Klientja e pa dhe e kërkoi
+ *     ndryshimin: dita 1 e secilit jep zërin e parë të listës.
+ *
+ *     Mbetet KALENDARI, jo praktika: kush nuk mediton sot, nesër merr të
+ *     radhës — jo po ato.
+ *
+ *     Pa spirancë (përdorues pa `created_at`) kthehet numërimi i vjetër: më
+ *     mirë një listë që ecën për të gjithë njësoj sesa një listë e ngrirë
+ *     te zëri i parë.
+ */
+function rotationDay(localDate, startDate = null) {
+  const sot = diteNgaEpoka(localDate);
+  if (sot === null) return 1;
+
+  const nisja = startDate ? diteNgaEpoka(startDate) : null;
+  if (nisja === null) return sot + 1;
+
+  /* Një llogari e hapur "nesër" (ora e serverit para asaj të përdoruesit)
+     nuk duhet të japë ditë zero a negative. */
+  return Math.max(1, sot - nisja + 1);
 }
 
 /**
@@ -71,7 +101,7 @@ function rotationDay(localDate) {
  *     Pa të, një server i ringarkuar para SQL-së do t'i linte njoftimet pa
  *     meditim fare.
  */
-async function pickForSlot(userId, slot, localDate) {
+async function pickForSlot(userId, slot, localDate, startDate = null) {
   const lista = await query(
     `SELECT ${FUSHAT_E_MEDITIMIT}
        FROM notification_pools p
@@ -83,7 +113,7 @@ async function pickForSlot(userId, slot, localDate) {
   );
 
   if (lista.length > 0) {
-    const dita = rotationDay(localDate);
+    const dita = rotationDay(localDate, startDate);
     /* `% length` dy herë: një numër i papritur negativ do të jepte indeks
        jashtë listës. */
     const i = (((dita - 1) % lista.length) + lista.length) % lista.length;
@@ -153,7 +183,7 @@ me.get("/reminders/today", async (req, res, next) => {
           slot,
           time: reminder?.time_of_day ?? null,
           enabled: Boolean(reminder?.is_enabled),
-          meditation: await pickForSlot(req.userId, slot, today),
+          meditation: await pickForSlot(req.userId, slot, today, req.user?.created_at ?? null),
         };
       })
     );

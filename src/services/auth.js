@@ -41,6 +41,51 @@ export function validate({ email, password }) {
 export const currentAccount = () => storage.get(STORAGE_KEYS.account, null);
 
 /**
+ * Rifreskon nga serveri atë pak që vjetrohet te llogaria e ruajtur.
+ *
+ * ⚠️  EKZISTON PËR `createdAt` — SPIRANCËN E RITMIT DITOR.
+ *
+ *     Deri më 14 dhjetor 2026 serveri nuk e kthente fare datën e hapjes, dhe
+ *     hyrja e mbushte me çastin e saj. Pra çdo hyrje e re e kthente njeriun
+ *     te "dita 1", dhe ritmi i tij nisej nga e para. Pa këtë rifreskim, të
+ *     gjithë ata që janë hyrë më parë do ta mbanin atë vlerë të rreme
+ *     derisa të dilnin e të hynin sërish.
+ *
+ * ⚠️  PREKEN VETËM FUSHAT QE VIJNË NGA SERVERI DHE NUK KANË GJENDJE KËTU.
+ *     Abonimi ka logjikën e vet te `SessionContext` — një mbishkrim i verbër
+ *     këtu do të prishte pikërisht atë që ajo mban me kujdes.
+ *
+ * @returns {Promise<object|null>} llogaria e re, ose `null` kur s'ka ndryshim
+ */
+export async function syncAccount() {
+  if (!hasToken()) return null;
+
+  try {
+    const data = await api.get("/auth/me");
+    const user = data?.user;
+    const account = await currentAccount();
+    if (!user || !account) return null;
+
+    const next = {
+      ...account,
+      createdAt: user.created_at ?? account.createdAt,
+      isAdmin: Boolean(user.is_admin),
+      onboarded: Boolean(user.onboarding_completed),
+    };
+
+    /* Pa shkrim kur asgjë nuk ndryshoi — as te disku, as te ekrani. */
+    const njejtë = ["createdAt", "isAdmin", "onboarded"].every((k) => next[k] === account[k]);
+    if (njejtë) return null;
+
+    await storage.set(STORAGE_KEYS.account, next);
+    return next;
+  } catch {
+    /* Pa rrjet, llogaria e ruajtur mbetet e vlefshme. */
+    return null;
+  }
+}
+
+/**
  * Krijon llogari të re.
  * @returns {Promise<{ ok: true, account: object } | { ok: false, error: string }>}
  */

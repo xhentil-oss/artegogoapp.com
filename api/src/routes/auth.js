@@ -10,9 +10,16 @@ const MIN_PASSWORD = 6;
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
 /** Fushat publike të një përdoruesi — kurrë `password_hash`. */
+/*
+ * ⚠️  `created_at` ËSHTË SPIRANCA E RITMIT DITOR (14 dhjetor 2026).
+ *
+ *     Prej saj matet "dita 4" dhe zëri i katërt i listës. Pa të, klienti
+ *     e mbushte me çastin e hyrjes — pra çdo hyrje e kthente njeriun te
+ *     dita 1. Hiqe nga kjo listë dhe ritmi ngec për të gjithë.
+ */
 const PUBLIC_FIELDS =
   "id, email, name, avatar_url, is_admin, is_premium, subscription_status, " +
-  "subscription_end_at, onboarding_completed, timezone";
+  "subscription_end_at, onboarding_completed, timezone, created_at";
 
 function validate(email, password) {
   if (!EMAIL_RE.test((email ?? "").trim())) return "Shkruaj një email të vlefshëm.";

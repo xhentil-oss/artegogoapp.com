@@ -8,6 +8,7 @@ import { rotationDay } from "../../domain/rhythm.js";
 import { rhythmPick } from "../../services/contentRepository.js";
 import { usePlayback } from "../../hooks/usePlayback.js";
 import { useProgress } from "../../store/ProgressContext.jsx";
+import { useSession } from "../../store/SessionContext.jsx";
 import { SunriseMark } from "../../components/icons/BrandIcons.jsx";
 import { ProgressRing } from "../../components/ui/Charts.jsx";
 import { CoverArt } from "../../components/art/CoverArt.jsx";
@@ -25,23 +26,27 @@ const STARS = [[20, 30], [80, 20], [60, 60], [88, 70], [14, 80]];
  */
 export function DailyRhythm() {
   const { playItems } = usePlayback();
-  const { rhythmToday, rhythmCount, rhythmDay } = useProgress();
+  const { rhythmToday, rhythmCount } = useProgress();
+  const { account } = useSession();
 
   const hour = new Date().getHours();
   const percent = (rhythmCount / DAILY_RHYTHM_STEPS.length) * 100;
 
   /*
-   * ⚠️  DY NUMRA, DY KUPTIME.
+   * NJË NUMËR I VETËM, PËR TË DYJA.
    *
-   *     `rhythmDay` është ai i unazës ("dita 15"): ditët që ti ke praktikuar,
-   *     dhe rri në vend kur kapërcen një ditë — sepse mat udhëtimin tënd.
+   * ⚠️  Deri më 14 dhjetor 2026 këtu kishte DY numra: unaza tregonte ditët e
+   *     praktikuara (`rhythmDay`), kurse lista ecte me kalendarin e nisur nga
+   *     viti 1970. Pasoja: tri llogari me "dita 3", "dita 4" dhe "dita 17"
+   *     shihnin të njëjtat tre meditime, dhe numri i unazës nuk tregonte
+   *     asgjë për atë që dilte poshtë tij.
    *
-   *     `rotationDay()` zgjedh se CILAT tre meditime shfaqen sot, dhe ecën me
-   *     kalendarin. Po ta kishin të njëjtin burim, kush nuk i hapte sot do t'i
-   *     gjente po ato nesër e pasnesër, derisa t'i kryente. Kërkesë e
-   *     klientes, 10 dhjetor 2026.
+   *     Tani të dyja vijnë nga e njëjta spirancë — dita kur u hap llogaria.
+   *     "Dita 4" do të thotë dita e katërt e secilit, dhe poshtë rri zëri i
+   *     katërt i listës. Numri ecën me kalendarin, ndaj kush nuk mediton sot,
+   *     nesër merr të radhës — jo po ato.
    */
-  const dita = rotationDay();
+  const dita = rotationDay(new Date(), account?.createdAt ?? null);
 
   /**
    * Hapi shënohet i kryer VETËM kur dëgjimi mbaron.
@@ -93,7 +98,7 @@ export function DailyRhythm() {
       <div style={{ display: "flex", justifyContent: "center", marginBottom: 18, position: "relative" }}>
         <ProgressRing percent={percent} color={T.gold}>
           <div style={{ fontSize: 13, color: T.sub }}>dita</div>
-          <div style={{ fontSize: 44, fontWeight: 800, color: T.ink, lineHeight: 1 }}>{rhythmDay}</div>
+          <div style={{ fontSize: 44, fontWeight: 800, color: T.ink, lineHeight: 1 }}>{dita}</div>
           <div style={{ fontSize: 13, color: T.sub, marginTop: 2 }}>
             hapi {rhythmCount} nga {DAILY_RHYTHM_STEPS.length}
           </div>
