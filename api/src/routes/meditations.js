@@ -213,6 +213,79 @@ async function kaPozicion() {
   return pozicionOk;
 }
 
+/**
+ * A ekziston `meditation_labels` (`133_etiketa_te_shumefishta.sql`)?
+ *
+ * Pa të, etiketat shtesë thjesht nuk ekzistojnë: paneli i tregon pullat
+ * bosh dhe ruajtja e tyre kthen një mesazh të qartë, në vend që lista e
+ * meditimeve të bjerë me #1146.
+ */
+let etiketaOk = null;
+async function kaEtiketa() {
+  if (etiketaOk === null) {
+    try {
+      await query("SELECT 1 FROM meditation_labels LIMIT 1");
+      etiketaOk = true;
+    } catch {
+      etiketaOk = false;
+    }
+  }
+  return etiketaOk;
+}
+
+/**
+ * RUAN ETIKETAT SHTESË — praktikat dhe kategoritë e tjera ku duket meditimi.
+ *
+ * ⚠️  ETIKETA KRYESORE NUK HYN KËTU. Ajo rri te `meditations.technique_id` /
+ *     `category_id` dhe vjen gjithmonë e para te aplikacioni. Po ta shkruanim
+ *     edhe këtu, çdo ndryshim i saj do të linte pas një etiketë shtesë të
+ *     vjetër — dhe meditimi do të mbetej përgjithmonë te dosja e gabuar.
+ *
+ * ⚠️  Id-të verifikohen te tabela përkatëse. `ref_id` nuk ka çelës të huaj
+ *     (tregon herë te `techniques`, herë te `categories`), ndaj kontrolli
+ *     është i vetmi që e ndalon një id të pavlefshme.
+ *
+ * @returns {Promise<string|null>} mesazh gabimi, ose `null` kur shkoi mirë
+ */
+async function ruajEtiketat(id, kind, idra, kryesorja) {
+  const tabela = kind === "technique" ? "techniques" : "categories";
+
+  const kerkuar = [
+    ...new Set(
+      (Array.isArray(idra) ? idra : [])
+        .map((x) => String(x ?? "").trim())
+        .filter((x) => x && x !== kryesorja)
+    ),
+  ];
+
+  if (kerkuar.length > 0) {
+    const gjetur = await query(
+      `SELECT id FROM ${tabela} WHERE id IN (${kerkuar.map(() => "?").join(", ")})`,
+      kerkuar
+    );
+    if (gjetur.length !== kerkuar.length) {
+      return kind === "technique" ? "Një praktikë nuk u gjet." : "Një kategori nuk u gjet.";
+    }
+  }
+
+  await query(
+    `DELETE FROM meditation_labels
+      WHERE meditation_id = ? AND kind = ?${
+        kerkuar.length ? ` AND ref_id NOT IN (${kerkuar.map(() => "?").join(", ")})` : ""
+      }`,
+    [id, kind, ...kerkuar]
+  );
+
+  for (const ref of kerkuar) {
+    await query(
+      `INSERT INTO meditation_labels (meditation_id, kind, ref_id) VALUES (?, ?, ?)
+       ON DUPLICATE KEY UPDATE ref_id = VALUES(ref_id)`,
+      [id, kind, ref]
+    );
+  }
+  return null;
+}
+
 /** Sllotet e lejuara të ritmit ditor — si te `notification_pools.slot`. */
 const SLLOTET = ["morning", "noon", "evening"];
 
@@ -614,6 +687,7 @@ adminRoutes.get("/meditations", async (req, res, next) => {
     if (req.query.mine === "1" && burim) where.push("m.`source` = 'panel'");
 
     const video = await kaVideo();
+    const etiketa = await kaEtiketa();
     const rows = await query(
       `SELECT m.id, m.title, m.subtitle, m.subgroup, m.narrator, m.duration_sec,
               m.cover_url, m.description, m.benefits, m.is_premium, m.published_at,
@@ -623,6 +697,11 @@ adminRoutes.get("/meditations", async (req, res, next) => {
                  njëherësh, dhe një JOIN do ta kthente rreshtin tri herë. */
               (SELECT GROUP_CONCAT(p.slot) FROM notification_pools p
                 WHERE p.meditation_id = m.id) AS slots,
+              ${etiketa ? `/* Etiketat shtesë — ku DUKET meditimi, përveç dosjes së vet. */
+              (SELECT GROUP_CONCAT(l.ref_id) FROM meditation_labels l
+                WHERE l.meditation_id = m.id AND l.kind = 'technique') AS extra_techniques,
+              (SELECT GROUP_CONCAT(l.ref_id) FROM meditation_labels l
+                WHERE l.meditation_id = m.id AND l.kind = 'category') AS extra_categories,` : ""}
               t.name AS technique_name, c.name AS category_name
          FROM meditations m
          LEFT JOIN techniques t ON t.id = m.technique_id
@@ -651,10 +730,17 @@ adminRoutes.get("/meditations", async (req, res, next) => {
 });
 
 /** Rreshti ashtu si e sheh paneli — rruga e audios zëvendësohet me një flamur. */
+/** `"a,b"` → `["a","b"]`; NULL → `[]`. */
+const listo = (tekst) =>
+  tekst ? String(tekst).split(",").map((x) => x.trim()).filter(Boolean) : [];
+
 function publikues(row) {
-  const { audio_url, video_url, slots, ...rest } = row;
+  const { audio_url, video_url, slots, extra_techniques, extra_categories, ...rest } = row;
   return {
     ...rest,
+    /* Etiketat shtesë — pullat te forma. Kryesorja rri veç, te `technique_id`. */
+    extra_technique_ids: listo(extra_techniques),
+    extra_category_ids: listo(extra_categories),
     /* `GROUP_CONCAT` kthen "morning,evening" ose NULL — paneli pret listë. */
     slots: slots ? String(slots).split(",").filter((s) => SLLOTET.includes(s)) : [],
     has_audio: Boolean(audio_url),
@@ -688,6 +774,61 @@ function fushat(body) {
   if (body.audioPath !== undefined) out.audio_url = ose(body.audioPath, 400);
   if (body.videoPath !== undefined) out.video_url = ose(body.videoPath, 400);
   return out;
+}
+
+/**
+ * Etiketat shtesë nga trupi i kërkesës, nëse erdhën.
+ *
+ * ⚠️  Kryesorja i kalohet `ruajEtiketat` që të përjashtohet nga shtesat: po
+ *     të ruhej te të dyja, ndryshimi i saj do të linte pas një etiketë të
+ *     vjetër, dhe meditimi do të mbetej edhe te dosja që sapo e la.
+ *
+ * @returns {Promise<string|null>} mesazh gabimi, ose `null`
+ */
+async function ankesaEEtiketave(body) {
+  const fushat = [
+    ["extraTechniqueIds", "techniques", "Një praktikë nuk u gjet."],
+    ["extraCategoryIds", "categories", "Një kategori nuk u gjet."],
+  ];
+  if (!fushat.some(([f]) => Array.isArray(body[f]))) return null;
+
+  if (!(await kaEtiketa())) {
+    return "Etiketat e shumëfishta presin tabelën `meditation_labels` — hape `133_etiketa_te_shumefishta.sql` te phpMyAdmin.";
+  }
+
+  for (const [fusha, tabela, mesazhi] of fushat) {
+    if (!Array.isArray(body[fusha])) continue;
+    const idra = [...new Set(body[fusha].map((x) => String(x ?? "").trim()).filter(Boolean))];
+    if (idra.length === 0) continue;
+    const gjetur = await query(
+      `SELECT id FROM ${tabela} WHERE id IN (${idra.map(() => "?").join(", ")})`,
+      idra
+    );
+    if (gjetur.length !== idra.length) return mesazhi;
+  }
+  return null;
+}
+
+async function etiketatShtese(id, body, f, aktual = null) {
+  const teknika = Array.isArray(body.extraTechniqueIds);
+  const kategori = Array.isArray(body.extraCategoryIds);
+  if (!teknika && !kategori) return null;
+
+  if (!(await kaEtiketa())) {
+    return "Etiketat e shumëfishta presin tabelën `meditation_labels` — hape `133_etiketa_te_shumefishta.sql` te phpMyAdmin.";
+  }
+
+  if (teknika) {
+    const kryesorja = f.technique_id !== undefined ? f.technique_id : aktual?.technique_id ?? null;
+    const gabim = await ruajEtiketat(id, "technique", body.extraTechniqueIds, kryesorja);
+    if (gabim) return gabim;
+  }
+  if (kategori) {
+    const kryesorja = f.category_id !== undefined ? f.category_id : aktual?.category_id ?? null;
+    const gabim = await ruajEtiketat(id, "category", body.extraCategoryIds, kryesorja);
+    if (gabim) return gabim;
+  }
+  return null;
 }
 
 /** Kontrollet që vlejnë njësoj te krijimi dhe te redaktimi. */
@@ -731,7 +872,7 @@ adminRoutes.post("/meditations", async (req, res, next) => {
   }
 
   try {
-    const gabim = await ankesa(f);
+    const gabim = (await ankesa(f)) || (await ankesaEEtiketave(req.body ?? {}));
     if (gabim) return res.status(400).json({ error: gabim });
 
     /*
@@ -790,6 +931,9 @@ adminRoutes.post("/meditations", async (req, res, next) => {
     /* Mëngjes / drekë / darkë — listë bosh do të thotë «Asnjë». */
     if (Array.isArray(req.body?.slots)) await ruajSllotet(id, req.body.slots);
 
+    const ankesaEtiketave = await etiketatShtese(id, req.body ?? {}, f);
+    if (ankesaEtiketave) return res.status(400).json({ error: ankesaEtiketave });
+
     res.status(201).json(publikues(await lexo(id)));
   } catch (err) {
     next(err);
@@ -804,6 +948,14 @@ const lexo = async (id) =>
             ${(await kaVideo()) ? "m.video_url," : "NULL AS video_url,"}
             (SELECT GROUP_CONCAT(p.slot) FROM notification_pools p
               WHERE p.meditation_id = m.id) AS slots,
+            ${
+              (await kaEtiketa())
+                ? `(SELECT GROUP_CONCAT(l.ref_id) FROM meditation_labels l
+                      WHERE l.meditation_id = m.id AND l.kind = 'technique') AS extra_techniques,
+                   (SELECT GROUP_CONCAT(l.ref_id) FROM meditation_labels l
+                      WHERE l.meditation_id = m.id AND l.kind = 'category') AS extra_categories,`
+                : ""
+            }
             t.name AS technique_name, c.name AS category_name
        FROM meditations m
        LEFT JOIN techniques t ON t.id = m.technique_id
@@ -828,18 +980,21 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
   /* Sllotet nuk rrinë te `meditations`, ndaj numërohen veç: një ndryshim që
      prek VETËM ritmin ditor është i vlefshëm. */
   const sllote = Array.isArray(req.body?.slots);
-  if (celesat.length === 0 && !sllote) {
+  const etiketa =
+    Array.isArray(req.body?.extraTechniqueIds) || Array.isArray(req.body?.extraCategoryIds);
+  if (celesat.length === 0 && !sllote && !etiketa) {
     return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
   }
 
   try {
     const aktual = await one(
-      "SELECT id, published_at, audio_url FROM meditations WHERE id = ? AND is_block = 0",
+      `SELECT id, published_at, audio_url, technique_id, category_id
+         FROM meditations WHERE id = ? AND is_block = 0`,
       [req.params.id]
     );
     if (!aktual) return res.status(404).json({ error: "Meditimi nuk u gjet." });
 
-    const gabim = await ankesa(f);
+    const gabim = (await ankesa(f)) || (await ankesaEEtiketave(req.body ?? {}));
     if (gabim) return res.status(400).json({ error: gabim });
 
     /*
@@ -855,7 +1010,7 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
       delete f.video_url;
       const vendi = celesat.indexOf("video_url");
       if (vendi >= 0) celesat.splice(vendi, 1);
-      if (celesat.length === 0 && !sllote) {
+      if (celesat.length === 0 && !sllote && !etiketa) {
         return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
       }
     }
@@ -892,6 +1047,9 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
 
     /* Ndryshohet edhe PAS botimit — kërkesë e klientes, 14 dhjetor 2026. */
     if (sllote) await ruajSllotet(req.params.id, req.body.slots);
+
+    const ankesaEtiketave = await etiketatShtese(req.params.id, req.body ?? {}, f, aktual);
+    if (ankesaEtiketave) return res.status(400).json({ error: ankesaEtiketave });
 
     res.json(publikues(await lexo(req.params.id)));
   } catch (err) {

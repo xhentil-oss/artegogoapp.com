@@ -49,6 +49,45 @@ const MEDITATION_FIELDS = `
  *
  *     Jepen veçmas nga `/content/blocks`.
  */
+/**
+ * A ekziston `meditation_labels` (`133_etiketa_te_shumefishta.sql`)?
+ *
+ * ⚠️  Pa këtë rojë, një nën-pyetje mbi një tabelë që nuk ekziston do ta
+ *     rrëzonte TËRË bibliotekën me #1146 — për hir të një veçorie që mund
+ *     të mos jetë rrotulluar ende. Lexohet një herë dhe mbahet mend.
+ */
+let etiketaOk = null;
+async function kaEtiketa() {
+  if (etiketaOk === null) {
+    try {
+      await query("SELECT 1 FROM meditation_labels LIMIT 1");
+      etiketaOk = true;
+    } catch {
+      etiketaOk = false;
+    }
+  }
+  return etiketaOk;
+}
+
+/**
+ * ETIKETAT SHTESË — praktikat dhe kategoritë e tjera ku shfaqet meditimi.
+ *
+ * ⚠️  Nën-pyetje, jo `JOIN`: një meditim mund të ketë disa etiketa të secilit
+ *     lloj, dhe një `JOIN` do ta kthente rreshtin aq herë sa ato — pra
+ *     biblioteka do të tregonte të njëjtin meditim katër herë.
+ *
+ * ⚠️  Kthehen SLUG-e, jo id-ra. Klienti i njeh teknikat dhe kategoritë me
+ *     slug (`TECHNIQUE_BY_SLUG`), sepse id-të e databazës janë UUID-e të
+ *     ndryshme për çdo instalim.
+ */
+const FUSHAT_E_ETIKETAVE = `,
+  (SELECT GROUP_CONCAT(t2.slug) FROM meditation_labels l
+     JOIN techniques t2 ON t2.id = l.ref_id
+    WHERE l.meditation_id = m.id AND l.kind = 'technique') AS extra_techniques,
+  (SELECT GROUP_CONCAT(c2.slug) FROM meditation_labels l
+     JOIN categories c2 ON c2.id = l.ref_id
+    WHERE l.meditation_id = m.id AND l.kind = 'category') AS extra_categories`;
+
 const FROM_MEDITATIONS = `
   FROM meditations m
   LEFT JOIN techniques t ON t.id = m.technique_id
@@ -114,7 +153,7 @@ router.get("/meditations", async (req, res, next) => {
     const offset = Math.max(0, Number(req.query.offset) || 0);
 
     const rows = await query(
-      `SELECT ${MEDITATION_FIELDS} ${FROM_MEDITATIONS}
+      `SELECT ${MEDITATION_FIELDS}${(await kaEtiketa()) ? FUSHAT_E_ETIKETAVE : ""} ${FROM_MEDITATIONS}
        ${where.length ? `AND ${where.join(" AND ")}` : ""}
        ORDER BY m.title
        LIMIT ${limit} OFFSET ${offset}`,
@@ -135,7 +174,7 @@ router.get("/meditations", async (req, res, next) => {
 router.get("/meditations/:id", async (req, res, next) => {
   try {
     const row = await one(
-      `SELECT ${MEDITATION_FIELDS} ${FROM_MEDITATIONS} AND m.id = ?`,
+      `SELECT ${MEDITATION_FIELDS}${(await kaEtiketa()) ? FUSHAT_E_ETIKETAVE : ""} ${FROM_MEDITATIONS} AND m.id = ?`,
       [req.params.id]
     );
     if (!row) return res.status(404).json({ error: "Meditimi nuk u gjet." });

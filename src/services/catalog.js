@@ -91,8 +91,22 @@ function splitBenefits(raw) {
  * Fushat e databazës janë `snake_case` dhe në sekonda; aplikacioni pret
  * `camelCase` dhe minuta. Përkthimi bëhet vetëm këtu.
  */
+/**
+ * `"a,b,c"` nga `GROUP_CONCAT` → lista e id-ve të njohura.
+ *
+ * Një slug që klienti nuk e njeh kapërcehet në heshtje: teknikat dhe
+ * kategoritë janë listë e mbyllur te `data/`, dhe një e panjohur do të
+ * prodhonte një dosje pa emër e pa ngjyrë.
+ */
+const idTeEtiketave = (tekst, harta) =>
+  String(tekst ?? "")
+    .split(",")
+    .map((slug) => harta[slug.trim()])
+    .filter(Boolean);
+
 function toItem(row) {
   const categoryId = CATEGORY_BY_SLUG[row.category_slug] ?? null;
+  const techniqueId = TECHNIQUE_BY_SLUG[row.technique_slug] ?? null;
 
   return {
     id: row.id,
@@ -145,8 +159,22 @@ function toItem(row) {
      * (`subKey(collectionId, subTheme)`) të mbeten të qëndrueshëm.
      */
     collectionId: row.technique_slug ?? "srv",
-    techniqueId: TECHNIQUE_BY_SLUG[row.technique_slug] ?? null,
+    techniqueId,
     categoryId,
+    /*
+     * ETIKETAT E PLOTA — kryesorja e para, pastaj shtesat.
+     *
+     * ⚠️  `techniqueId` dhe `categoryId` MBETEN TË VETME dhe mbeten kryesore:
+     *     prej tyre vjen ngjyra, grupimi brenda folderit dhe çdo zgjedhje që
+     *     kërkon NJË meditim për një çast (ritmi ditor). Këto dy lista
+     *     vendosin vetëm se KU DUKET meditimi — shih `domain/classification.js`.
+     */
+    techniqueIds: [
+      ...new Set([techniqueId, ...idTeEtiketave(row.extra_techniques, TECHNIQUE_BY_SLUG)].filter(Boolean)),
+    ],
+    categoryIds: [
+      ...new Set([categoryId, ...idTeEtiketave(row.extra_categories, CATEGORY_BY_SLUG)].filter(Boolean)),
+    ],
     /*
      * Abonimi vendoset nga databaza, jo nga një listë te klienti. Prandaj
      * `domain/access.js` e nderon këtë fushë kur ekziston: rregulli i tre

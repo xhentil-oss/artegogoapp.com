@@ -45,10 +45,17 @@ export const MEDITATIONS = [...BASE];
 export const unclassified = () =>
   MEDITATIONS.filter((m) => !m.techniqueId || !m.categoryId);
 
+/**
+ * Numëron sipas ETIKETAVE TË PLOTA, jo sipas asaj kryesore.
+ *
+ * ⚠️  Ndryshe folderi do të shkruante "9 meditime" dhe brenda do të kishte
+ *     11 — pikërisht ato që janë shtuar aty si etiketë e dytë.
+ */
 const countBy = (key) =>
   MEDITATIONS.reduce((tally, m) => {
-    const id = m[key];
-    if (id) tally.set(id, (tally.get(id) ?? 0) + 1);
+    for (const id of m[key] ?? []) {
+      if (id) tally.set(id, (tally.get(id) ?? 0) + 1);
+    }
     return tally;
   }, new Map());
 
@@ -105,17 +112,33 @@ export function applyClassificationOverrides(overrides = {}) {
     const key = subKey(item.collectionId, item.subTheme);
     const override = overrides[key];
 
+    /* Te përmbajtja e serverit, etiketa e vet meditimit është ajo e vërteta;
+       hartat lokale përdoren vetëm kur lexojmë nga fallback-u. */
+    const techniqueId = override?.techniqueId ?? (fromServer ? item.techniqueId : SUB2TECH[key]);
+    const categoryId = override?.categoryId ?? (fromServer ? item.categoryId : SUB2CAT[key]);
+
     MEDITATIONS.push({
       ...item,
-      /* Te përmbajtja e serverit, etiketa e vet meditimit është ajo e vërteta;
-         hartat lokale përdoren vetëm kur lexojmë nga fallback-u. */
-      techniqueId: override?.techniqueId ?? (fromServer ? item.techniqueId : SUB2TECH[key]),
-      categoryId: override?.categoryId ?? (fromServer ? item.categoryId : SUB2CAT[key]),
+      techniqueId,
+      categoryId,
+      /*
+       * ETIKETAT E PLOTA — ku DUKET meditimi, përtej dosjes së vet.
+       *
+       * ⚠️  Kryesorja hyn gjithmonë e para, edhe kur admini e ka ndryshuar
+       *     me një mbishkrim: ndryshe një meditim i rivendosur do të
+       *     zhdukej nga dosja e re dhe do të mbetej te e vjetra.
+       *
+       * ⚠️  Fallback-u lokal (244-ta e `data/collections.js`) nuk ka lista
+       *     — atje etiketa e vetme është edhe e tëra, siç ka qenë
+       *     gjithmonë. Pra ekranet pa internet nuk ndryshojnë aspak.
+       */
+      techniqueIds: [...new Set([techniqueId, ...(item.techniqueIds ?? [])].filter(Boolean))],
+      categoryIds: [...new Set([categoryId, ...(item.categoryIds ?? [])].filter(Boolean))],
     });
   }
 
-  techniqueCounts = countBy("techniqueId");
-  categoryCounts = countBy("categoryId");
+  techniqueCounts = countBy("techniqueIds");
+  categoryCounts = countBy("categoryIds");
 }
 
 /* Ndërtimi fillestar — pa mbishkrime, pra caktimi i prototipit. */
@@ -188,7 +211,9 @@ export function techniqueFolder(techniqueId) {
   const technique = techniqueById.get(techniqueId);
   if (!technique) return null;
 
-  const items = MEDITATIONS.filter((m) => m.techniqueId === techniqueId);
+  /* `includes`, jo `===`: meditimi mund të jetë shtuar këtu si etiketë e
+     dytë, ndërsa dosja e vet mbetet tjetra. */
+  const items = MEDITATIONS.filter((m) => m.techniqueIds.includes(techniqueId));
   return {
     id: technique.id,
     label: technique.label,
@@ -225,7 +250,7 @@ export function categoryFolder(categoryId) {
   const category = categoryById.get(categoryId);
   if (!category) return null;
 
-  const items = MEDITATIONS.filter((m) => m.categoryId === categoryId);
+  const items = MEDITATIONS.filter((m) => m.categoryIds.includes(categoryId));
   return {
     id: category.id,
     label: category.label,

@@ -429,6 +429,14 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
   const [slots, setSlots] = useState(() =>
     Array.isArray(item?.slots) ? item.slots : []
   );
+  /* Praktikat dhe kategoritë SHTESË — kryesorja rri te `techniqueId` /
+     `categoryId` dhe nuk përsëritet kurrë këtu. */
+  const [extraTechniques, setExtraTechniques] = useState(() =>
+    Array.isArray(item?.extra_technique_ids) ? item.extra_technique_ids : []
+  );
+  const [extraCategories, setExtraCategories] = useState(() =>
+    Array.isArray(item?.extra_category_ids) ? item.extra_category_ids : []
+  );
   const [durationSec, setDurationSec] = useState(item?.duration_sec ?? 0);
   const [isPremium, setIsPremium] = useState(item ? Boolean(item.is_premium) : true);
   const [publish, setPublish] = useState(item ? Boolean(item.published_at) : true);
@@ -538,6 +546,10 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
       benefits: benefits.trim(),
       techniqueId: techniqueId || null,
       categoryId: categoryId || null,
+      /* Kryesorja hiqet nga shtesat edhe këtu, jo vetëm te serveri: ndryshe
+         pullat do të dukeshin dy herë të zgjedhura pas ruajtjes. */
+      extraTechniqueIds: extraTechniques.filter((id) => id !== techniqueId),
+      extraCategoryIds: extraCategories.filter((id) => id !== categoryId),
       subgroup: subgroup.trim(),
       narrator: narrator.trim(),
       coverUrl: coverUrl.trim(),
@@ -585,7 +597,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
         />
       </Field>
 
-      <Field label="Praktika" hint="folderi te «Eksploro praktikat»">
+      <Field label="Praktika" hint="kryesorja — folderi te «Eksploro praktikat»">
         <Select
           value={techniqueId}
           onChange={(e) => setTechniqueId(e.target.value)}
@@ -595,7 +607,16 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
         />
       </Field>
 
-      <Field label="Kategoria" hint="qëllimi — ngjyra dhe ritmi ditor">
+      <Etiketa
+        label="Shfaqet edhe te këto praktika"
+        hint="opsionale — meditimi del te secila dosje e zgjedhur"
+        options={taxonomy.techniques}
+        kryesorja={techniqueId}
+        zgjedhur={extraTechniques}
+        onToggle={setExtraTechniques}
+      />
+
+      <Field label="Kategoria" hint="kryesorja — ngjyra dhe ritmi ditor">
         <Select
           value={categoryId}
           onChange={(e) => setCategoryId(e.target.value)}
@@ -604,6 +625,15 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
           aria-label="Kategoria"
         />
       </Field>
+
+      <Etiketa
+        label="Shfaqet edhe te këto kategori"
+        hint="opsionale — meditimi del te secila dosje e zgjedhur"
+        options={taxonomy.categories}
+        kryesorja={categoryId}
+        zgjedhur={extraCategories}
+        onToggle={setExtraCategories}
+      />
 
       <Field label="Nën-grupi" hint="nën-dosja brenda praktikës, e lirë">
         <TextInput
@@ -867,6 +897,59 @@ function Kuti({ label, note, checked, onChange }) {
         </span>
       </span>
     </label>
+  );
+}
+
+/**
+ * PULLA PËR ÇDO ETIKETË SHTESË.
+ *
+ * ⚠️  Kryesorja shfaqet e para, e shuar dhe e pashtypshme, me shenjën
+ *     «kryesore». Ndryshe admini do ta shtypte atë duke menduar se e shton,
+ *     dhe asgjë nuk do të ndryshonte — serveri e përjashton gjithmonë nga
+ *     shtesat, sepse një etiketë e ruajtur dy herë do të mbetej e varrosur
+ *     te dosja e vjetër ditën që kryesorja ndryshon.
+ *
+ * ⚠️  Lista e plotë, jo një kërkim: teknikat janë 13 dhe kategoritë 18 —
+ *     një fushë kërkimi mbi 18 zëra është më shumë punë se sytë.
+ */
+function Etiketa({ label, hint, options, kryesorja, zgjedhur, onToggle }) {
+  return (
+    <Field label={label} hint={hint}>
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
+        {options.map((opt) => {
+          const eKryesorja = opt.id === kryesorja;
+          const aktive = !eKryesorja && zgjedhur.includes(opt.id);
+          return (
+            <button
+              key={opt.id}
+              type="button"
+              disabled={eKryesorja}
+              onClick={() =>
+                onToggle((e) =>
+                  e.includes(opt.id) ? e.filter((x) => x !== opt.id) : [...e, opt.id]
+                )
+              }
+              aria-pressed={aktive}
+              className={eKryesorja ? undefined : "ag-press"}
+              style={{
+                padding: "7px 11px",
+                borderRadius: radii.pill,
+                border: `1px solid ${aktive ? T.ink : T.line}`,
+                background: aktive ? T.ink : T.bg,
+                color: aktive ? "#fff" : eKryesorja ? T.faint : T.sub,
+                fontSize: 11.5,
+                fontWeight: 700,
+                cursor: eKryesorja ? "default" : "pointer",
+                opacity: eKryesorja ? 0.6 : 1,
+              }}
+            >
+              {opt.name}
+              {eKryesorja ? " · kryesore" : ""}
+            </button>
+          );
+        })}
+      </div>
+    </Field>
   );
 }
 
