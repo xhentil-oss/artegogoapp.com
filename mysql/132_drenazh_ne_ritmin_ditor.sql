@@ -3,15 +3,14 @@
 --  14 dhjetor 2026
 -- ═══════════════════════════════════════════════════════════════
 --
---  Te DY listat: mëngjesi si i trembëdhjeti, dreka si i dymbëdhjeti.
---  Kërkesë e klientes — janë dhjetë minuta lëvizjeje, po aq të përdorshme
---  kur zgjohesh sa kur ngrihesh nga karrigia në mesditë.
+--  VETËM te dreka, si i dymbëdhjeti.
 --
---  ⚠️  I NJËJTI MEDITIM NË DY SLLOTE ËSHTË I LEJUAR.
+--  ⚠️  HYRI PËR PAK EDHE TE MËNGJESI, DHE U HOQ PO ATË DITË.
 --
---      Çelësi i `notification_pools` është (slot, meditation_id), jo vetëm
---      meditimi. Pra dy rreshta rrinë pa u përplasur, dhe fshirja e
---      meditimit i heq të dy (`ON DELETE CASCADE`).
+--      Një meditim i vetëm nuk duhet të dalë dy herë në të njëjtën ditë.
+--      Prandaj poshtë ka një `DELETE` për sllotin 'morning': po ta kesh
+--      ekzekutuar versionin e parë të këtij skedari, ai e pastron; po të
+--      mos e kesh ekzekutuar, nuk prek asgjë dhe thotë "0 rows affected".
 --
 --  ⚠️  RADHA E SERVERIT DHE E APLIKACIONIT DUHET TË JENË E NJËJTA.
 --
@@ -23,8 +22,8 @@
 --
 --  ⚠️  ÇIKLI I TRIOS SHKURTOHET: nga 1 716 ditë në 156.
 --
---      Mëngjesi bëhet 13 sa darka, dhe dy lista me gjatësi të njëjtë ecin
---      bashkë — pra i njëjti çift mëngjes–darkë kthehet më shpejt. Asnjë
+--      Dreka bëhet 12 sa mëngjesi, dhe dy lista me gjatësi të njëjtë ecin
+--      bashkë — pra i njëjti çift mëngjes–drekë kthehet më shpejt. Asnjë
 --      meditim nuk humbet për këtë: secila listë i kalon të gjithë zërat e
 --      vet njësoj, një për ditë.
 --
@@ -38,22 +37,27 @@ SET NAMES utf8mb4;
 
 
 -- ───────────────────────────────────────────────────────────────
---  1 — DY RRESHTAT
+--  1 — RRESHTI I DREKËS
 -- ───────────────────────────────────────────────────────────────
 
 INSERT INTO notification_pools (slot, meditation_id, `position`) VALUES
-  ('morning', '3ad393d0-b1dd-4742-ad7c-b9e1501d4692', 13),
-  ('noon',    '3ad393d0-b1dd-4742-ad7c-b9e1501d4692', 12)
+  ('noon', '3ad393d0-b1dd-4742-ad7c-b9e1501d4692', 12)
 ON DUPLICATE KEY UPDATE `position` = VALUES(`position`);
 
--- Duhet "2 rows affected".
+-- Duhet "1 row affected".
+
+
+-- Pastrimi i mëngjesit — "0 rows affected" nëse nuk u shtua kurrë aty.
+DELETE FROM notification_pools
+ WHERE slot = 'morning'
+   AND meditation_id = '3ad393d0-b1dd-4742-ad7c-b9e1501d4692';
 
 
 -- ───────────────────────────────────────────────────────────────
 --  2 — KONTROLLET
 -- ───────────────────────────────────────────────────────────────
 
---  a) Mëngjesi. Duhen 13 rreshta, 1–13 pa boshllëk, me ushtrimet të fundit.
+--  a) Mëngjesi. Duhen 12 rreshta, 1–12 pa boshllëk, PA ushtrimet.
 SELECT p.`position`, m.title
   FROM notification_pools p
   JOIN meditations m ON m.id = p.meditation_id
@@ -83,5 +87,5 @@ SELECT p.`position`, m.title
 --      DELETE FROM notification_pools
 --       WHERE meditation_id = '3ad393d0-b1dd-4742-ad7c-b9e1501d4692';
 --
---  Bashkë me të duhet edhe heqja e dy rreshtave te
+--  Bashkë me të duhet edhe heqja e rreshtit te
 --  `src/data/dailyRhythmOrder.js` dhe një zip i ri i faqes.
