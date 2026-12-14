@@ -49,99 +49,89 @@ export function ExperienceBars() {
       <div style={{ color: T.ink, fontSize: 16, fontWeight: 800, marginBottom: 4 }}>
         Përjetimet më të shpeshta
       </div>
-      <div style={{ color: T.sub, fontSize: 13, marginBottom: total ? 18 : 14 }}>
+      <div style={{ color: T.sub, fontSize: 13, marginBottom: 18 }}>
         Si ndihesh zakonisht pas meditimit.
       </div>
 
-      {!total && (
-        <div
-          style={{
-            background: T.bg,
-            border: `1px dashed ${T.line}`,
-            borderRadius: 14,
-            padding: "16px 14px",
-            color: T.sub,
-            fontSize: 12.5,
-            lineHeight: 1.45,
-          }}
-        >
-          Ende asnjë përjetim i shënuar. Në fund të çdo meditimi zgjidh si u ndjeve
-          — këtu do të mblidhen me kalimin e ditëve.
-        </div>
-      )}
+      {/*
+        ⚠️  TË TETËT DUKEN GJITHMONË, EDHE KUR JANË 0%.
 
-      {total > 0 && (
-        <>
-          {rows.map((mood) => {
-            const pct = Math.round((mood.count / total) * 100);
-            return (
+            Kartela niste me një kuti "ende asgjë" dhe shiritat dilnin vetëm
+            pasi kishte të dhëna. Klientja e kërkoi të kundërtën më 14
+            dhjetor 2026: lista rri e plotë nga dita e parë, e tëra në zero,
+            dhe mbushet vetë me çdo zgjedhje në fund të meditimit. Kështu
+            njeriu e sheh që në fillim çfarë mund të mbushet.
+      */}
+      {rows.map((mood) => {
+        const pct = total ? Math.round((mood.count / total) * 100) : 0;
+        return (
+          <div
+            key={mood.label}
+            style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11 }}
+          >
+            <span style={{ fontSize: 18, width: 22, textAlign: "center", flexShrink: 0 }}>
+              {mood.e}
+            </span>
+
+            {/* Emri rri gjithmonë i plotë: pa të, dy shirita me të njëjtën
+                gjatësi nuk dallohen nga njëri-tjetri. */}
+            <span
+              style={{
+                width: 96,
+                flexShrink: 0,
+                color: mood.count ? T.ink : T.sub,
+                fontSize: 11.5,
+                fontWeight: 700,
+                lineHeight: 1.2,
+              }}
+            >
+              {mood.label}
+            </span>
+
+            <div
+              style={{
+                flex: 1,
+                height: 10,
+                borderRadius: 999,
+                background: T.line,
+                overflow: "hidden",
+              }}
+            >
               <div
-                key={mood.label}
-                style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 11 }}
-              >
-                <span style={{ fontSize: 18, width: 22, textAlign: "center", flexShrink: 0 }}>
-                  {mood.e}
-                </span>
+                style={{
+                  width: `${pct}%`,
+                  height: "100%",
+                  borderRadius: 999,
+                  background: mood.c,
+                  transition: "width .45s ease",
+                }}
+              />
+            </div>
 
-                {/* Emri rri gjithmonë i plotë: pa të, dy shirita me të njëjtën
-                    gjatësi nuk dallohen nga njëri-tjetri. */}
-                <span
-                  style={{
-                    width: 96,
-                    flexShrink: 0,
-                    color: mood.count ? T.ink : T.sub,
-                    fontSize: 11.5,
-                    fontWeight: 700,
-                    lineHeight: 1.2,
-                  }}
-                >
-                  {mood.label}
-                </span>
-
-                <div
-                  style={{
-                    flex: 1,
-                    height: 10,
-                    borderRadius: 999,
-                    background: T.line,
-                    overflow: "hidden",
-                  }}
-                >
-                  <div
-                    style={{
-                      width: `${pct}%`,
-                      height: "100%",
-                      borderRadius: 999,
-                      background: mood.c,
-                      transition: "width .45s ease",
-                    }}
-                  />
-                </div>
-
-                <span
-                  style={{
-                    minWidth: 40,
-                    flexShrink: 0,
-                    textAlign: "center",
-                    borderRadius: 999,
-                    padding: "3px 5px",
-                    fontSize: 11,
-                    fontWeight: 800,
-                    color: mood.count ? mood.c : T.sub,
-                    background: mood.count ? `${mood.c}1F` : T.bg,
-                  }}
-                >
-                  {pct}%
-                </span>
-              </div>
-            );
-          })}
-
-          <div style={{ color: T.sub, fontSize: 11.5, marginTop: 14 }}>
-            Nga {total} {total === 1 ? "seancë e shënuar" : "seanca të shënuara"}.
+            <span
+              style={{
+                minWidth: 40,
+                flexShrink: 0,
+                textAlign: "center",
+                borderRadius: 999,
+                padding: "3px 5px",
+                fontSize: 11,
+                fontWeight: 800,
+                color: mood.count ? mood.c : T.sub,
+                background: mood.count ? `${mood.c}1F` : T.bg,
+              }}
+            >
+              {pct}%
+            </span>
           </div>
-        </>
-      )}
+        );
+      })}
+
+      <div style={{ color: T.sub, fontSize: 11.5, marginTop: 14, lineHeight: 1.45 }}>
+        {total === 0
+          ? "Në fund të çdo meditimi zgjidh si u ndjeve — shiritat mbushen vetë."
+          : `Nga ${total} ${total === 1 ? "seancë e shënuar" : "seanca të shënuara"}.`}
+      </div>
     </section>
   );
 }
