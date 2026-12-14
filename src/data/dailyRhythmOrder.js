@@ -6,14 +6,16 @@
  * parë të secilës listë, dita 2 të dytin, e kështu me radhë; kur një listë
  * mbaron, nis nga kreu.
  *
- * ⚠️  LISTAT KANË GJATËSI TË NDRYSHME (12 · 11 · 13), ME QËLLIM. Secila ecën
- *     më vete, ndaj çiftëzimi mëngjes–drekë–darkë ndryshon nga java në javë
- *     dhe i njëjti trio nuk përsëritet para ditës 1 716. Po t'i barazonim,
- *     do të hiqnim një praktikë nga dreka vetëm për simetri.
+ * ⚠️  LISTAT KANË GJATËSI TË NDRYSHME (13 · 12 · 13), ME QËLLIM. Secila ecën
+ *     më vete, ndaj çiftëzimi mëngjes–drekë–darkë ndryshon nga java në javë.
+ *     Po t'i barazonim, do të hiqnim një praktikë vetëm për simetri.
  *
- *     Darka u bë 13 më 9 dhjetor 2026, kur u shtua "Pulso në bollëk". Numri
- *     13 e zgjat edhe ciklin: 12 dhe 12 kishin pjesëtues të përbashkët, 13
- *     nuk ka asnjë me to — prandaj trioja tani ndërrohet 1 716 ditë rresht.
+ *     ÇIKLI I TRIOS ËSHTË 156 DITË, jo 1 716 si para 14 dhjetorit 2026.
+ *     Atë ditë "Ushtrime për drenazh limfatik" hyri te DY lista — mëngjesi
+ *     dhe dreka — me kërkesë të klientes, dhe mëngjesi u bë 13 si darka.
+ *     Dy lista me gjatësi të njëjtë ecin bashkë, ndaj përsëritja e të
+ *     njëjtit çift mëngjes–darkë vjen më shpejt. Asnjë meditim nuk humbet
+ *     për këtë: secila listë i kalon të gjithë zërat e vet njësoj.
  *
  * ⚠️  `id` ËSHTË ÇELËSI, TITULLI ËSHTË RRJETA. Identifikuesit vijnë nga
  *     databaza dhe nuk ndryshojnë kur një titull redaktohet te paneli. Por
@@ -28,7 +30,7 @@
  *     35 përputhje.
  */
 export const RHYTHM_ORDER = {
-  /* ---------- MËNGJES · 12 praktika ---------- */
+  /* ---------- MËNGJES · 13 praktika ---------- */
   morning: [
     { id: "5ecc1ba5-a510-11f1-b99e-107c614af9b1", title: "Shkundje somatike" },  // dita 1
     { id: "5ecaed4e-a510-11f1-b99e-107c614af9b1", title: "Aktivizo një cilësi dhe fito energji në mëngjes" },
@@ -42,9 +44,15 @@ export const RHYTHM_ORDER = {
     { id: "73b9df5f-ab5c-11f1-97ee-107c614af9b1", title: "Meditim për të manifestuar me dritë" },
     { id: "f67c48c6-ddb3-11f1-af71-107c614af9b1", title: "Vizualizim për bollëk" },
     { id: "5ecd02f4-a510-11f1-b99e-107c614af9b1", title: "Afirmime për bollëk financiar" },
+    /* Shtuar më 14 dhjetor 2026 — shih `mysql/132_drenazh_ne_ritmin_ditor.sql`.
+       I njëjti meditim rri te dy lista, me kërkesë të klientes: është
+       dhjetë minuta lëvizjeje, e përdorshme në mëngjes dhe në mesditë.
+       Serveri e mban te `notification_pools` me dy rreshta — çelësi aty
+       është (slot, meditation_id), ndaj dy sllote nuk përplasen. */
+    { id: "3ad393d0-b1dd-4742-ad7c-b9e1501d4692", title: "Ushtrime për drenazh limfatik" },
   ],
 
-  /* ---------- DREKË · 11 praktika ---------- */
+  /* ---------- DREKË · 12 praktika ---------- */
   midday: [
     { id: "5eccf9af-a510-11f1-b99e-107c614af9b1", title: "Ec dhe ndiej energjinë e jetës së re" },  // dita 1
     { id: "5ec89d72-a510-11f1-b99e-107c614af9b1", title: "Ndiej motivim dhe përfundo punën me sukses" },
@@ -57,6 +65,8 @@ export const RHYTHM_ORDER = {
     { id: "5ecc15d3-a510-11f1-b99e-107c614af9b1", title: "Frymëmarrje ritmike 4x7x8 para gjumit për qetësim" },
     { id: "5ecc158c-a510-11f1-b99e-107c614af9b1", title: "Relaksim i thellë me frymëmarrje 4x8" },
     { id: "5ecc1a59-a510-11f1-b99e-107c614af9b1", title: "Rikthe koherencën e zemrës me frymëmarrje 5x5" },
+    /* Shtuar më 14 dhjetor 2026 — shih shënimin te mëngjesi. */
+    { id: "3ad393d0-b1dd-4742-ad7c-b9e1501d4692", title: "Ushtrime për drenazh limfatik" },
   ],
 
   /* ---------- DARKË · 13 praktika ---------- */
