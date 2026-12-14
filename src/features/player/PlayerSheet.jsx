@@ -156,6 +156,49 @@ export function PlayerSheet({ sequence }) {
   const { attachVideo } = engine;
   useEffect(() => attachVideo(kutiaFigures.current), [attachVideo, video]);
 
+  /**
+   * RAPORTI I FIGURËS — i matur nga vetë skedari, jo i hamendësuar.
+   *
+   * ⚠️  KUTIA 9:16 PRISTE SKAJET.
+   *
+   *     Deri më 14 dhjetor 2026 kutia kishte gjithmonë raportin 9:16 dhe
+   *     figura mbushej me `cover` — pra çdo video më e gjerë se kaq
+   *     shkurtohej majtas e djathtas. Te "Ushtrime për drenazh limfatik"
+   *     (576×752) kjo preu pikërisht pullën "Hapi 1 nga 10" te qoshja, pra
+   *     një informacion që ekzistonte vetëm brenda figurës.
+   *
+   *     Tani kutia merr raportin e vërtetë të skedarit sapo ai njihet, dhe
+   *     `object-fit: contain` siguron që edhe para matjes asgjë të mos
+   *     pritet — më keq se pak hapësirë bosh është vetëm një fjalë që
+   *     mungon.
+   *
+   * ⚠️  Elementi `<video>` nuk e vizaton React-i (shih më lart), ndaj
+   *     kërkohet te kutia. Ky efekt rri PAS atij të ngjitjes: efektet
+   *     rrjedhin sipas radhës së shkrimit, ndaj elementi është aty.
+   */
+  const [raporti, setRaporti] = useState(null);
+  const hapiId = engine.current?.id;
+  useEffect(() => {
+    const el = kutiaFigures.current?.querySelector("video");
+    if (!video || !el) return undefined;
+
+    const mat = () => {
+      if (el.videoWidth > 0 && el.videoHeight > 0) setRaporti(el.videoWidth / el.videoHeight);
+    };
+
+    /* Kur përmasat njihen tashmë, asnjë ngjarje nuk vjen më — lexohen
+       vetë, por jashtë trupit të efektit. */
+    if (el.readyState >= 1) queueMicrotask(mat);
+    el.addEventListener("loadedmetadata", mat);
+    /* `resize` mbërrin kur një hap tjetër sjell figurë me përmasa të tjera. */
+    el.addEventListener("resize", mat);
+
+    return () => {
+      el.removeEventListener("loadedmetadata", mat);
+      el.removeEventListener("resize", mat);
+    };
+  }, [video, hapiId]);
+
   const close = () => {
     engine.detach();
     minimize();
@@ -400,7 +443,8 @@ export function PlayerSheet({ sequence }) {
       <div
         style={{
           width: "100%",
-          maxWidth: layout.sheetMaxWidth,
+          /* Edhe një figurë e gjerë nuk del dot nga fleta. */
+        maxWidth: `min(100%, ${layout.sheetMaxWidth}px)`,
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -500,7 +544,12 @@ export function PlayerSheet({ sequence }) {
               lidh me ekranin, kufiri në piksel e ndal te tabletët.
           */
           ...(video
-            ? { height: "min(44vh, 400px)", aspectRatio: "9 / 16" }
+            ? {
+                height: "min(44vh, 400px)",
+                /* 9:16 derisa skedari të thotë të vërtetën; shih `raporti`. */
+                aspectRatio: raporti ?? 9 / 16,
+                transition: "aspect-ratio .25s ease",
+              }
             : {
                 width: ritmi ? "min(300px, 88%)" : FLUID.playerDisc,
                 aspectRatio: "1 / 1",
