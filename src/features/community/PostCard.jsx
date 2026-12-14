@@ -325,11 +325,30 @@ export function PostCard({ post }) {
  * `playsInline` është i domosdoshëm për iPhone — pa të, videoja hapet me
  * player-in e sistemit në ekran të plotë dhe e nxjerr përdoruesin nga feed-i.
  */
+/**
+ * Adresa me një çast të kërkuar — që te feed-i të duket figura, jo zezona.
+ *
+ * ⚠️  `preload="metadata"` NUK MJAFTON.
+ *
+ *     Ai i sjell përmasat dhe kohëzgjatjen, por asnjë shfletës nuk është i
+ *     detyruar të vizatojë kuadro para se dikush të shtypë "Luaj" — ndaj
+ *     postimi dilte si drejtkëndësh i zi. Me `#t=0.1` shfletuesi kërkon atë
+ *     çast dhe e pikturon kuadron që gjen aty: pra shihet vetë videoja, pa
+ *     krijuar e ruajtur asnjë kopertinë të dytë te serveri.
+ *
+ *     0,1 s dhe jo 0: disa kodime e nisin figurën me një kuadro të zezë, dhe
+ *     ai do të ishte pikërisht problemi që po zgjidhet.
+ *
+ *     Fragmenti `#...` nuk i dërgohet kurrë serverit — është punë e
+ *     shfletuesit — ndaj nuk prek as rrugën e skedarit, as kujtesën e tij.
+ */
+const kuadroIPare = (src) => (src?.includes("#") ? src : `${src}#t=0.1`);
+
 function PostVideo({ src, label }) {
   return (
     <div style={{ position: "relative", background: "#000" }}>
       <video
-        src={src}
+        src={kuadroIPare(src)}
         controls
         playsInline
         preload="metadata"
