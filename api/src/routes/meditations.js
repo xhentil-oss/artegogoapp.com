@@ -82,6 +82,24 @@ const LLOJET = {
   "audio/wave": ".wav",
 };
 
+/**
+ * Llojet e videos — meditimet me figurë.
+ *
+ * ⚠️  E NJËJTA LISTË E BARDHË si te `$MIME` i `audio/audio.php` dhe si te
+ *     `RRUGA_OK` këtu poshtë. `.mov` NUK pranohet me qëllim: skedari do të
+ *     ruhej në disk dhe pastaj verifikuesi do ta refuzonte me 400 — meditimi
+ *     do të dukej i ngarkuar dhe nuk do të luante kurrë. Konvertoje në mp4.
+ *
+ * ⚠️  Videoja shkon te E NJËJTA dosje si audioja (`meditime/<praktika>/`) dhe
+ *     shërbehet nga e njëjta rrugë `/audio/:id`, pas kontrollit të abonimit.
+ *     Shih `api/src/routes/audio.js`: kur `video_url` ekziston, ajo ka
+ *     përparësi mbi audion, që zëri të mos dëgjohet dy herë.
+ */
+const LLOJET_VIDEO = {
+  "video/mp4": ".mp4",
+  "video/webm": ".webm",
+};
+
 /** Llojet e kopertinave — të njëjtat që pranon `media.js`. */
 const KOPERTINAT = {
   "image/jpeg": ".jpg",
@@ -91,6 +109,17 @@ const KOPERTINAT = {
 
 /** 120MB — një meditim i gjatë pa kompresim i kalon lehtë 64-ta e medias. */
 const MAX_BYTES = Number(process.env.AUDIO_MAX_MB || 120) * 1024 * 1024;
+
+/**
+ * 400MB për videon — një meditim 10-minutësh zë rreth 55MB, por një i gjatë
+ * pa kompresim i kalon lehtë 120-ta e audios.
+ *
+ * ⚠️  Serveri mund ta presë ngarkimin shumë më poshtë se kjo (Apache ka
+ *     `LimitRequestBody` të vetin). Nëse një video e madhe ndalet në gjysmë,
+ *     ngarkoje me File Manager te `public_html/meditime/<praktika>/` dhe
+ *     shkruaje rrugën me dorë — rezultati është identik.
+ */
+const MAX_VIDEO = Number(process.env.VIDEO_MAX_MB || 400) * 1024 * 1024;
 
 /** 12MB mjaftojnë shumë për një kopertinë; mbi këtë është gabim, jo nevojë. */
 const MAX_COVER = 12 * 1024 * 1024;
@@ -142,6 +171,27 @@ async function kaBurim() {
     }
   }
   return burimOk;
+}
+
+/**
+ * A e ka databaza kolonën `video_url` (`43_video_meditimi.sql`)?
+ *
+ * ⚠️  Pa këtë rojë, një databazë ku migrimi nuk ka rrjedhur ende do ta
+ *     refuzonte çdo shtim meditimi me #1054 — pra ekrani i panelit do të
+ *     prishej i tëri për hir të një fushe që admini mund të mos e përdorë
+ *     fare. Lexohet një herë dhe mbahet mend.
+ */
+let videoOk = null;
+async function kaVideo() {
+  if (videoOk === null) {
+    try {
+      const rows = await query("SHOW COLUMNS FROM meditations LIKE 'video_url'");
+      videoOk = rows.length > 0;
+    } catch {
+      videoOk = false;
+    }
+  }
+  return videoOk;
 }
 
 function mungesa() {
@@ -240,6 +290,7 @@ adminRoutes.get("/meditations/audio/status", (_req, res) => {
     ready: !pengesa,
     reason: pengesa,
     maxMB: Math.round(MAX_BYTES / 1024 / 1024),
+    videoMaxMB: Math.round(MAX_VIDEO / 1024 / 1024),
     coverReady: !kopertina,
     coverReason: kopertina,
   });
@@ -260,18 +311,24 @@ async function nendosja(value) {
   return row ? row.slug : null;
 }
 
-function ngarkuesi(dest) {
+/**
+ * @param {string} dest      dosja ku shkruhet
+ * @param {object} pranuara  harta MIME → prapashtesë
+ * @param {number} kufiri    bajtët maksimalë
+ * @param {string} emrat     ç'të thuhet kur lloji nuk pranohet
+ */
+function ngarkuesi(dest, pranuara = LLOJET, kufiri = MAX_BYTES, emrat = "mp3, m4a, ogg, wav") {
   const storage = multer.diskStorage({
     destination: (_req, _file, cb) => fs.mkdir(dest, { recursive: true }, (err) => cb(err, dest)),
-    filename: (_req, file, cb) => cb(null, emriSkedarit(file.originalname, LLOJET[file.mimetype], dest)),
+    filename: (_req, file, cb) => cb(null, emriSkedarit(file.originalname, pranuara[file.mimetype], dest)),
   });
 
   return multer({
     storage,
-    limits: { fileSize: MAX_BYTES, files: 1 },
+    limits: { fileSize: kufiri, files: 1 },
     fileFilter: (_req, file, cb) => {
-      if (!LLOJET[file.mimetype]) {
-        cb(new Error(`Lloj skedari i papranuar: ${file.mimetype}. Pranohen mp3, m4a, ogg, wav.`));
+      if (!pranuara[file.mimetype]) {
+        cb(new Error(`Lloj skedari i papranuar: ${file.mimetype}. Pranohen ${emrat}.`));
         return;
       }
       cb(null, true);
@@ -311,6 +368,54 @@ adminRoutes.post("/meditations/audio", async (req, res, next) => {
         return res.status(tepruar ? 413 : 400).json({
           error: tepruar
             ? `Skedari e kalon kufirin prej ${Math.round(MAX_BYTES / 1024 / 1024)}MB.`
+            : err.message,
+        });
+      }
+      if (!req.file) return res.status(400).json({ error: "Nuk erdhi asnjë skedar." });
+
+      res.status(201).json({
+        path: `${parashtesa()}/${slug}/${req.file.filename}`,
+        bytes: req.file.size,
+      });
+    });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * POST /admin/meditations/video   (multipart: file, folder)
+ *
+ * MEDITIMET ME FIGURË. Kthen rrugën relative, njësoj si audioja, sepse
+ * skedari shkon te e njëjta dosje (`meditime/<praktika>/`) dhe shërbehet nga
+ * e njëjta rrugë e nënshkruar `/audio/:id`.
+ *
+ * ⚠️  Pse jo një dosje `video/` më vete: `audio.php` e kërkon skedarin nën
+ *     `AUDIO_DIR`, dhe nënshkrimi i lidhjes ndërtohet mbi atë rrugë. Një
+ *     dosje e dytë do të kërkonte një rregull të dytë sigurie — dhe kopja e
+ *     dytë e një porte abonimi është pikërisht ajo që harrohet.
+ *
+ * ⚠️  Videoja e ka zërin brenda vetes. Prandaj, kur meditimi nuk ka audio të
+ *     veçantë, `audio_url` vendoset te i njëjti skedar: pa të, `published_at`
+ *     do të shkelte `chk_med_published` dhe botimi do të refuzohej.
+ */
+adminRoutes.post("/meditations/video", async (req, res, next) => {
+  const pengesa = mungesa();
+  if (pengesa) return res.status(503).json({ error: pengesa });
+
+  try {
+    const slug = await nendosja(req.query.folder);
+    if (!slug) {
+      return res.status(400).json({ error: "Zgjidh praktikën përpara se të ngarkosh videon." });
+    }
+
+    const dest = path.join(audioDir(), slug);
+    ngarkuesi(dest, LLOJET_VIDEO, MAX_VIDEO, "mp4, webm")(req, res, (err) => {
+      if (err) {
+        const tepruar = err.code === "LIMIT_FILE_SIZE";
+        return res.status(tepruar ? 413 : 400).json({
+          error: tepruar
+            ? `Videoja e kalon kufirin prej ${Math.round(MAX_VIDEO / 1024 / 1024)}MB.`
             : err.message,
         });
       }
@@ -405,10 +510,12 @@ adminRoutes.get("/meditations", async (req, res, next) => {
     const burim = await kaBurim();
     if (req.query.mine === "1" && burim) where.push("m.`source` = 'panel'");
 
+    const video = await kaVideo();
     const rows = await query(
       `SELECT m.id, m.title, m.subtitle, m.subgroup, m.narrator, m.duration_sec,
               m.cover_url, m.description, m.benefits, m.is_premium, m.published_at,
-              m.technique_id, m.category_id, m.audio_url,
+              m.technique_id, m.category_id, m.audio_url, m.updated_at,
+              ${video ? "m.video_url," : "NULL AS video_url,"}
               t.name AS technique_name, c.name AS category_name
          FROM meditations m
          LEFT JOIN techniques t ON t.id = m.technique_id
@@ -438,8 +545,14 @@ adminRoutes.get("/meditations", async (req, res, next) => {
 
 /** Rreshti ashtu si e sheh paneli — rruga e audios zëvendësohet me një flamur. */
 function publikues(row) {
-  const { audio_url, ...rest } = row;
-  return { ...rest, has_audio: Boolean(audio_url), audio_path: audio_url ?? null };
+  const { audio_url, video_url, ...rest } = row;
+  return {
+    ...rest,
+    has_audio: Boolean(audio_url),
+    audio_path: audio_url ?? null,
+    has_video: Boolean(video_url),
+    video_path: video_url ?? null,
+  };
 }
 
 /* ─────────────── krijimi ─────────────── */
@@ -464,6 +577,7 @@ function fushat(body) {
   if (body.isPremium !== undefined) out.is_premium = body.isPremium ? 1 : 0;
   if (body.durationSec !== undefined) out.duration_sec = Math.max(1, Math.round(Number(body.durationSec) || 0));
   if (body.audioPath !== undefined) out.audio_url = ose(body.audioPath, 400);
+  if (body.videoPath !== undefined) out.video_url = ose(body.videoPath, 400);
   return out;
 }
 
@@ -475,6 +589,13 @@ async function ankesa(f) {
   }
   if (f.audio_url !== undefined && f.audio_url && !RRUGA_OK.test(f.audio_url)) {
     return "Rruga e audios nuk është e vlefshme.";
+  }
+  if (f.video_url !== undefined && f.video_url) {
+    if (!RRUGA_OK.test(f.video_url)) return "Rruga e videos nuk është e vlefshme.";
+    if (!/\.(?:mp4|webm)$/i.test(f.video_url)) return "Videoja duhet të jetë mp4 ose webm.";
+    if (!(await kaVideo())) {
+      return "Videoja pret kolonën `video_url` — hape `43_video_meditimi.sql` te phpMyAdmin.";
+    }
   }
   /*
    * Teknika dhe kategoria verifikohen PARA shkrimit. Pa këtë, një id e
@@ -510,22 +631,35 @@ adminRoutes.post("/meditations", async (req, res, next) => {
      *     ndryshe MySQL kthen një shkelje kufizimi dhe admini sheh "Gabim i
      *     brendshëm" pa e ditur se i mungon vetëm skedari.
      */
+    /*
+     * VIDEOJA E KA ZËRIN BRENDA VETES, ndaj vlen edhe si audio.
+     *
+     * ⚠️  Pa këtë, një meditim me figurë e pa audio të veçantë do të
+     *     refuzohej nga `chk_med_published` — dhe admini do të lexonte "Pa
+     *     audio meditimi nuk publikohet dot" pikërisht pasi ngarkoi skedarin
+     *     që përmban zërin. `/audio/:id` i jep përparësi videos gjithsesi.
+     */
+    const media = f.audio_url || f.video_url || null;
+
     const botohet = Boolean(req.body?.publish);
-    if (botohet && !f.audio_url) {
-      return res.status(400).json({ error: "Pa audio meditimi nuk publikohet dot." });
+    if (botohet && !media) {
+      return res.status(400).json({ error: "Pa audio ose video meditimi nuk publikohet dot." });
     }
 
     const { id } = await one("SELECT UUID() AS id");
     const burim = await kaBurim();
+    const video = (await kaVideo()) && f.video_url;
 
     await query(
       `INSERT INTO meditations
          (id, title, subtitle, technique_id, category_id, subgroup, narrator,
           duration_sec, audio_url, cover_url, description, benefits,
-          is_premium, is_block, published_at${burim ? ", `source`" : ""})
+          is_premium, is_block, published_at${video ? ", video_url" : ""}${
+        burim ? ", `source`" : ""
+      })
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ${
          botohet ? "NOW()" : "NULL"
-       }${burim ? ", 'panel'" : ""})`,
+       }${video ? ", ?" : ""}${burim ? ", 'panel'" : ""})`,
       [
         id,
         f.title,
@@ -535,11 +669,12 @@ adminRoutes.post("/meditations", async (req, res, next) => {
         f.subgroup ?? null,
         f.narrator ?? null,
         f.duration_sec,
-        f.audio_url ?? null,
+        media,
         f.cover_url ?? null,
         f.description ?? null,
         f.benefits ?? null,
         f.is_premium === undefined ? 1 : f.is_premium,
+        ...(video ? [f.video_url] : []),
       ]
     );
 
@@ -549,11 +684,12 @@ adminRoutes.post("/meditations", async (req, res, next) => {
   }
 });
 
-const lexo = (id) =>
+const lexo = async (id) =>
   one(
     `SELECT m.id, m.title, m.subtitle, m.subgroup, m.narrator, m.duration_sec,
             m.cover_url, m.description, m.benefits, m.is_premium, m.published_at,
-            m.technique_id, m.category_id, m.audio_url,
+            m.technique_id, m.category_id, m.audio_url, m.updated_at,
+            ${(await kaVideo()) ? "m.video_url," : "NULL AS video_url,"}
             t.name AS technique_name, c.name AS category_name
        FROM meditations m
        LEFT JOIN techniques t ON t.id = m.technique_id
@@ -586,6 +722,43 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
 
     const gabim = await ankesa(f);
     if (gabim) return res.status(400).json({ error: gabim });
+
+    /*
+     * Databaza pa kolonën `video_url` nuk duhet ta ndalojë redaktimin.
+     *
+     * ⚠️  Forma e dërgon `videoPath` GJITHMONË, bosh kur meditimi nuk ka
+     *     figurë. Pa këtë heqje, çdo ndryshim teksti mbi një instalim ku
+     *     `43_video_meditimi.sql` nuk ka rrjedhur do të dështonte me #1054 —
+     *     për hir të një fushe që nuk u prek fare. (Kur videoja ËSHTË
+     *     vendosur, `ankesa` e ka kthyer tashmë mesazhin e qartë.)
+     */
+    if (f.video_url !== undefined && !(await kaVideo())) {
+      delete f.video_url;
+      const vendi = celesat.indexOf("video_url");
+      if (vendi >= 0) celesat.splice(vendi, 1);
+      if (celesat.length === 0) {
+        return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
+      }
+    }
+
+    /*
+     * Një video mbi një meditim pa audio vlen edhe si audio — e njëjta arsye
+     * si te krijimi: `chk_med_published` kërkon `audio_url`, dhe videoja e ka
+     * zërin brenda vetes.
+     *
+     * ⚠️  Llogaritet PARA kontrollit të mëposhtëm. Përndryshe forma, e cila
+     *     dërgon `audioPath: ""` për një meditim që ka vetëm figurë, do të
+     *     lexohej si "hiqja audion" dhe redaktimi i një meditimi të botuar me
+     *     video do të refuzohej gjithmonë.
+     *
+     * ⚠️  Audioja ekzistuese nuk preket: ndryshe një ndreqje figure do të
+     *     zëvendësonte heshturazi skedarin që dëgjohet.
+     */
+    const audioPas = f.audio_url !== undefined ? f.audio_url : aktual.audio_url;
+    if (f.video_url && !audioPas) {
+      f.audio_url = f.video_url;
+      if (!celesat.includes("audio_url")) celesat.push("audio_url");
+    }
 
     if (f.audio_url === null && aktual.published_at) {
       return res.status(400).json({ error: "Hiqe nga botimi para se të heqësh audion." });

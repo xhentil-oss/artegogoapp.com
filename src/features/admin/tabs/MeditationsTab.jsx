@@ -9,6 +9,7 @@ import {
   Plus,
   Trash2,
   Upload,
+  Video as VideoIcon,
 } from "lucide-react";
 import { T, radii } from "../../../theme/tokens.js";
 import { sx } from "../../../theme/styles.js";
@@ -21,6 +22,7 @@ import {
   setMeditationPublished,
   updateMeditation,
   uploadMeditationAudio,
+  uploadMeditationVideo,
   uploadMeditationCover,
 } from "../../../services/adminApi.js";
 import { mediaUrl } from "../../../services/api.js";
@@ -162,11 +164,12 @@ export function MeditationsTab() {
       {hapur === "new" ? (
         <Panel
           title="Meditim i ri"
-          note="Audio, kopertina dhe teksti. Audioja duhet ngarkuar para se meditimi të ruhet."
+          note="Teksti, kopertina dhe media. Një skedar — audio OSE video — duhet ngarkuar para se meditimi të ruhet."
         >
           <MeditationForm
             taxonomy={taxonomy}
             maxMB={gjendja?.maxMB}
+            videoMaxMB={gjendja?.videoMaxMB}
             onSave={(vlerat) => ruaj(vlerat, null)}
             onCancel={() => setHapur(null)}
           />
@@ -220,6 +223,7 @@ export function MeditationsTab() {
             item={item}
             taxonomy={taxonomy}
             maxMB={gjendja?.maxMB}
+            videoMaxMB={gjendja?.videoMaxMB}
             fshihet={burimi}
             hapur={hapur === item.id}
             onOpen={() => setHapur(hapur === item.id ? null : item.id)}
@@ -297,7 +301,11 @@ function MeditationRow({
               flexShrink: 0,
             }}
           >
-            <Music size={16} color={T.faint} />
+            {item.has_video ? (
+              <VideoIcon size={16} color={T.faint} />
+            ) : (
+              <Music size={16} color={T.faint} />
+            )}
           </div>
         )}
 
@@ -317,7 +325,7 @@ function MeditationRow({
           role="switch"
           aria-checked={botuar}
           aria-label={`Botuar — ${item.title}`}
-          disabled={!item.has_audio && !botuar}
+          disabled={!item.has_audio && !item.has_video && !botuar}
           className="ag-press"
           style={{
             background: botuar ? T.ink : T.bg,
@@ -325,11 +333,11 @@ function MeditationRow({
             border: `1px solid ${botuar ? T.ink : T.line}`,
             borderRadius: radii.pill,
             padding: "6px 12px",
-            cursor: !item.has_audio && !botuar ? "not-allowed" : "pointer",
+            cursor: !item.has_audio && !item.has_video && !botuar ? "not-allowed" : "pointer",
             fontSize: 11.5,
             fontWeight: 800,
             flexShrink: 0,
-            opacity: !item.has_audio && !botuar ? 0.5 : 1,
+            opacity: !item.has_audio && !item.has_video && !botuar ? 0.5 : 1,
           }}
         >
           {botuar ? "NË APP" : "Publiko"}
@@ -398,7 +406,7 @@ function MeditationRow({
  * ⚠️  Një formë, jo dy. Fushat janë trembëdhjetë; dy kopje do të ndaheshin nga
  *     njëra-tjetra te e para që shtohet, dhe redaktimi do të mbetej pa të.
  */
-function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
+function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCancel }) {
   const [title, setTitle] = useState(item?.title ?? "");
   const [description, setDescription] = useState(item?.description ?? "");
   const [benefits, setBenefits] = useState(item?.benefits ?? "");
@@ -408,6 +416,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
   const [narrator, setNarrator] = useState(item?.narrator ?? "Arte Gogo");
   const [coverUrl, setCoverUrl] = useState(item?.cover_url ?? "");
   const [audioPath, setAudioPath] = useState(item?.audio_path ?? "");
+  const [videoPath, setVideoPath] = useState(item?.video_path ?? "");
   const [durationSec, setDurationSec] = useState(item?.duration_sec ?? 0);
   const [isPremium, setIsPremium] = useState(item ? Boolean(item.is_premium) : true);
   const [publish, setPublish] = useState(item ? Boolean(item.published_at) : true);
@@ -417,6 +426,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
   const [ruhet, setRuhet] = useState(false);
 
   const audioInput = useRef(null);
+  const videoInput = useRef(null);
   const coverInput = useRef(null);
 
   /*
@@ -453,6 +463,34 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
     setAudioPath(result.path);
   };
 
+  /*
+   * MEDITIMI ME FIGURË.
+   *
+   * ⚠️  Videoja e ka zërin brenda vetes, ndaj audioja nuk është më e
+   *     detyrueshme: serveri e vendos `audio_url` te i njëjti skedar, dhe
+   *     `/audio/:id` i jep përparësi videos që të mos dëgjohen të dyja.
+   *
+   * ⚠️  Vetëm mp4 dhe webm. Një `.mov` nga iPhone-i duhet konvertuar i pari —
+   *     përndryshe ngarkohet dhe nuk luan kurrë.
+   */
+  const zgjidhVideon = async (event) => {
+    const file = event.target.files?.[0];
+    event.target.value = "";
+    if (!file) return;
+
+    setGabimi(null);
+    /* E njëjta lexuese si te audioja: elementi `<audio>` e lexon kohëzgjatjen
+       edhe nga një mp4, pa e hapur figurën. */
+    const sekonda = await audioDuration(file);
+    if (sekonda) setDurationSec(sekonda);
+
+    setDuke("video");
+    const result = await uploadMeditationVideo(file, slugu);
+    setDuke(null);
+    if (!result.ok) return setGabimi(result.error);
+    setVideoPath(result.path);
+  };
+
   const zgjidhKopertinen = async (event) => {
     const file = event.target.files?.[0];
     event.target.value = "";
@@ -467,8 +505,8 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
   };
 
   /*
-   * AUDIOJA ËSHTË E DETYRUESHME KËTU, edhe pse serveri e pranon një meditim
-   * pa të.
+   * NJË SKEDAR ËSHTË I DETYRUESHËM KËTU — audio OSE video — edhe pse serveri
+   * e pranon një meditim pa asnjërin.
    *
    * ⚠️  Lista e këtij tabi i njeh meditimet e veta nga rruga e audios
    *     (`panel/…`). Një rresht pa audio do të ruhej me sukses dhe do të
@@ -476,7 +514,8 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
    *     importit, që gjithashtu rrinë pa skedar. Serveri mbetet tolerant
    *     sepse redaktimi duhet të vazhdojë të punojë; forma, jo.
    */
-  const gati = title.trim().length > 0 && durationSec > 0 && Boolean(audioPath) && !duke;
+  const gati =
+    title.trim().length > 0 && durationSec > 0 && Boolean(audioPath || videoPath) && !duke;
 
   const dergo = async () => {
     if (!gati) return;
@@ -491,12 +530,13 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
       narrator: narrator.trim(),
       coverUrl: coverUrl.trim(),
       audioPath: audioPath.trim(),
+      videoPath: videoPath.trim(),
       durationSec,
       isPremium,
       /* Te redaktimi botimi ndryshohet me çelësin e rreshtit, jo këtu: një
          formë që e fik botimin pa e thënë do ta zhdukte meditimin nga
          aplikacioni si efekt anësor i një ndreqjeje teksti. */
-      ...(item ? {} : { publish: publish && Boolean(audioPath) }),
+      ...(item ? {} : { publish: publish && Boolean(audioPath || videoPath) }),
     });
     setRuhet(false);
     if (ok === false) return;
@@ -613,6 +653,56 @@ function MeditationForm({ item = null, taxonomy, maxMB, onSave, onCancel }) {
         {audioPath && (
           <div style={{ color: T.faint, fontSize: 11, marginTop: 6, ...sx.truncate }}>
             {audioPath} · {kohezgjatja(durationSec)}
+          </div>
+        )}
+      </Field>
+
+      {/* ─── video (opsionale) ─── */}
+      <input
+        ref={videoInput}
+        type="file"
+        accept="video/mp4,video/webm"
+        onChange={zgjidhVideon}
+        aria-label="Zgjidh videon"
+        style={{ display: "none" }}
+      />
+      <Field
+        label="Video"
+        hint={
+          slugu
+            ? `mp4 ose webm — meditim me figurë, pa audio më vete${
+                videoMaxMB ? ` · deri ${videoMaxMB}MB` : ""
+              }`
+            : "zgjidh praktikën e para"
+        }
+      >
+        <GhostButton
+          onClick={() => videoInput.current?.click()}
+          disabled={duke === "video" || !slugu}
+          style={{
+            width: "100%",
+            padding: "13px 14px",
+            opacity: slugu ? 1 : 0.55,
+            cursor: slugu ? "pointer" : "not-allowed",
+          }}
+        >
+          {duke === "video" ? (
+            <>
+              <Loader2 size={15} className="ag-spin" /> Po ngarkohet…
+            </>
+          ) : videoPath ? (
+            <>
+              <Check size={15} color={T.ink} /> Video e ngarkuar — ndërroje
+            </>
+          ) : (
+            <>
+              <VideoIcon size={15} /> Ngarko videon
+            </>
+          )}
+        </GhostButton>
+        {videoPath && (
+          <div style={{ color: T.faint, fontSize: 11, marginTop: 6, ...sx.truncate }}>
+            {videoPath} · {kohezgjatja(durationSec)}
           </div>
         )}
       </Field>

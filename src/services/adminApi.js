@@ -405,6 +405,35 @@ export async function uploadMeditationAudio(file, folder) {
 }
 
 /**
+ * NGARKON VIDEON e një meditimi me figurë dhe kthen RRUGËN RELATIVE.
+ *
+ * ⚠️  Te e njëjta dosje si audioja (`meditime/<praktika>/`) dhe te e njëjta
+ *     rrugë e nënshkruar `/audio/:id`. Aplikacioni e merr vesh nga `kind`
+ *     te përgjigjja se duhet treguar figura, jo disku.
+ *
+ * ⚠️  Vetëm mp4 dhe webm. Një `.mov` do të ruhej te serveri dhe pastaj do të
+ *     refuzohej nga verifikuesi — meditimi do të dukej i ngarkuar dhe nuk do
+ *     të luante kurrë.
+ */
+export async function uploadMeditationVideo(file, folder) {
+  try {
+    const form = new FormData();
+    form.append("file", file);
+    /* 15 minuta: 180-ta e parazgjedhur mjafton për një mp3 prej 9MB, jo për
+       një video prej 55MB mbi një lidhje të ngadaltë — dhe një ngarkim i
+       ndërprerë nga afati lë një skedar gjysmak te serveri. */
+    const res = await upload(
+      `/admin/meditations/video?folder=${encodeURIComponent(folder ?? "")}`,
+      form,
+      { timeoutMs: 900000 }
+    );
+    return { ok: true, path: res.path, bytes: res.bytes };
+  } catch (err) {
+    return { ok: false, error: err?.message ?? "Ngarkimi dështoi." };
+  }
+}
+
+/**
  * NGARKON KOPERTINËN te dosja `kopertina/` dhe kthen adresën relative.
  *
  * ⚠️  Jo te `/admin/media`: ajo rrugë shkruan te dosja e medias së postimeve.
