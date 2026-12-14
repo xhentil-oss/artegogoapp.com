@@ -1,15 +1,11 @@
 import { lastDays, lastMonths } from "../../lib/time.js";
 
 /**
- * Ndihmësit e përbashkët të dy kartelave të gjendjes.
+ * Llogaritja e pikave të grafikut të gjendjes.
  *
- * ⚠️  NJË LLOGARITJE, JO DY.
- *
- *     Te profili rrinë dy kartela: ajo me fytyra (`MoodFaces`) dhe ajo me
- *     emra (`MoodTracker`). Të dyja lexojnë të njëjtën hartë ditësh, ndaj
- *     grafikët e tyre duhet të dalin njësoj. Po t'i mbante secila kodin e
- *     vet, do të mjaftonte një ndryshim i vogël në njërën që ato të mos
- *     tregonin më të njëjtën gjë për të njëjtën ditë.
+ * E përdor `MoodFaces`. Rri jashtë komponentës me qëllim: deri më 14 dhjetor
+ * 2026 te profili kishte dy kartela me të njëjtin grafik, dhe secila e mbante
+ * kodin e vet — pra një ndryshim në njërën i ndante në heshtje.
  */
 
 /** Ngjyra e pikës — tingulli më i afërt i shkallës (mesataret janë dhjetore). */

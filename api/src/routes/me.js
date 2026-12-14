@@ -25,13 +25,41 @@ router.use(requireAuth);
 
 /* ═══════════════ SEANCAT ═══════════════ */
 
+/*
+ * A ekziston `meditation_sessions.mood_label`? (migrimi 130)
+ *
+ * ⚠️  MBAHET MEND VETËM "PO".
+ *
+ *     Nëse përgjigja "jo" ruhej, atëherë një API i ngarkuar PËRPARA se SQL-ja
+ *     të ekzekutohej do ta mbante atë përfundim derisa dikush të rinisnte
+ *     Node-in — dhe askush nuk do ta dinte pse kartela rri bosh.
+ */
+let etiketaOk = false;
+async function kaEtiketen() {
+  if (etiketaOk) return true;
+  try {
+    const rows = await query("SHOW COLUMNS FROM meditation_sessions LIKE 'mood_label'");
+    etiketaOk = rows.length > 0;
+  } catch {
+    etiketaOk = false;
+  }
+  return etiketaOk;
+}
+
+/** Etiketa e përjetimit, e pastruar — ose `null`. */
+function etiketa(vlera) {
+  const tekst = typeof vlera === "string" ? vlera.trim() : "";
+  return tekst && tekst.length <= 60 ? tekst : null;
+}
+
 router.get("/sessions", async (req, res, next) => {
   try {
     const limit = Math.min(200, Math.max(1, Number(req.query.limit) || 50));
+    const me = (await kaEtiketen()) ? "s.mood_label," : "";
     res.json(
       await query(
         `SELECT s.id, s.meditation_id, s.program_id, s.program_day, s.duration_sec,
-                s.completed, s.source, s.mood_before, s.mood_after, s.local_date, s.listened_at,
+                s.completed, s.source, s.mood_before, s.mood_after, ${me} s.local_date, s.listened_at,
                 m.title AS meditation_title
            FROM meditation_sessions s
            LEFT JOIN meditations m ON m.id = s.meditation_id
@@ -65,6 +93,7 @@ router.post("/sessions", async (req, res, next) => {
       source = "library",
       mood_before = null,
       mood_after = null,
+      mood_label = null,
     } = req.body ?? {};
 
     if (!Number.isInteger(duration_sec) || duration_sec < 0) {
@@ -75,18 +104,58 @@ router.post("/sessions", async (req, res, next) => {
     const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
 
     const id = (await one("SELECT UUID() AS id")).id;
+    const fjala = (await kaEtiketen()) ? etiketa(mood_label) : undefined;
     await query(
       `INSERT INTO meditation_sessions
          (id, user_id, meditation_id, sound_id, program_id, program_day,
-          duration_sec, completed, source, mood_before, mood_after, local_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          duration_sec, completed, source, mood_before, mood_after,
+          ${fjala === undefined ? "" : "mood_label,"} local_date)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${fjala === undefined ? "" : "?,"} ?)`,
       [id, req.userId, meditation_id, sound_id, program_id, program_day,
-       duration_sec, completed ? 1 : 0, source, mood_before, mood_after, localDate]
+       duration_sec, completed ? 1 : 0, source, mood_before, mood_after,
+       ...(fjala === undefined ? [] : [fjala]), localDate]
     );
 
     /* Streak-u dhe medaljet i përditëson trigger-i; kthehen sa të rifreskuara. */
     const streak = await one("SELECT * FROM streaks WHERE user_id = ?", [req.userId]);
     res.status(201).json({ id, local_date: localDate, streak });
+  } catch (err) {
+    next(err);
+  }
+});
+
+/**
+ * Shënon përjetimin e një seance të regjistruar.
+ *
+ * ⚠️  KJO RRUGË EKZISTON SEPSE RADHA ËSHTË E KUNDERT.
+ *
+ *     Seanca shkruhet sapo meditimi mbaron; pyetja "Si u ndjeve?" vjen pas
+ *     saj, kur rreshti është tashmë në databazë. Pa këtë përditësim,
+ *     zgjedhja e njeriut do të mbetej vetëm te telefoni i tij dhe do të
+ *     zhdukej me rifreskimin e parë të faqes.
+ */
+router.put("/sessions/:id/mood", async (req, res, next) => {
+  try {
+    if (!(await kaEtiketen())) {
+      return res.status(503).json({ error: "Kolona `mood_label` nuk ekziston ende." });
+    }
+
+    const fjala = etiketa(req.body?.mood_label);
+    if (!fjala) return res.status(400).json({ error: "`mood_label` duhet 1–60 shenja." });
+
+    const nota = Number(req.body?.mood_after);
+    const vlera = Number.isInteger(nota) && nota >= 1 && nota <= 5 ? nota : null;
+
+    /* `user_id` nga token-i: pa të, kushdo do të shkruante mbi seancën e tjetrit. */
+    const r = await query(
+      `UPDATE meditation_sessions
+          SET mood_label = ?, mood_after = COALESCE(?, mood_after)
+        WHERE id = ? AND user_id = ?`,
+      [fjala, vlera, req.params.id, req.userId]
+    );
+
+    if (!r.affectedRows) return res.status(404).json({ error: "Seanca nuk u gjet." });
+    res.json({ ok: true });
   } catch (err) {
     next(err);
   }

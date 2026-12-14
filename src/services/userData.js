@@ -139,7 +139,9 @@ const history = {
         min: Math.max(1, Math.round(row.duration_sec / 60)),
         intent: meditation?.intent ?? "calm",
         title: row.meditation_title ?? meditation?.title ?? null,
-        mood: row.mood_after ?? undefined,
+        /* Fjala, jo nota: një "5" nuk tregon dot nëse ishte "Gëzim / Lumturi"
+           apo "Energji / Liri". Seancat para migrimit 130 e kanë bosh. */
+        mood: row.mood_label ?? undefined,
       });
     }
     return map;
@@ -160,6 +162,9 @@ const history = {
       /* Shënohet para dërgimit: nëse dy shkrime ndodhin njëri pas tjetrit,
          i dyti nuk e përsërit atë që sapo u nis. */
       entry.sent = true;
+      /* Etiketa shkon bashkë me seancën kur ekziston; përndryshe e dërgon
+         `etiketo()` më poshtë, sapo njeriu të zgjedhë. */
+      entry.moodSent = Boolean(entry.mood);
       const saved = await api.post("/me/sessions", {
         meditation_id: entry.meditationId ?? null,
         duration_sec: Math.round((entry.min ?? 0) * 60),
@@ -177,15 +182,47 @@ const history = {
          *     ditën e streak-ut.
          */
         mood_after: sessionMoodValue(entry.mood) ?? null,
+        mood_label: entry.mood ?? null,
       });
       entry.id = saved?.id ?? null;
     }
+
+    await etiketo(next[today] ?? []);
 
     /* Vetëm kur diçka u dërgua vërtet — përndryshe çdo etiketë gjendjeje do
        të shkaktonte një rileximi të panevojshëm të shpërblimeve. */
     if (fresh.length > 0) announceSession();
   },
 };
+
+/**
+ * Dërgon përjetimin e seancave që janë të shkruara tashmë te serveri.
+ *
+ * ⚠️  SEANCA SHKRUHET PARA SE TË PYETET "SI U NDJEVE?".
+ *
+ *     Kur njeriu zgjedh fjalën, rreshti e ka marrë id-në e vet dhe nuk
+ *     përfshihet më te seancat "të reja". Pa këtë hap, zgjedhja do të rrinte
+ *     vetëm te telefoni dhe do të zhdukej me rifreskimin e parë — sepse
+ *     historiku lexohet nga serveri, dhe serveri fiton.
+ */
+async function etiketo(entries) {
+  for (const entry of entries) {
+    if (!entry.id || !entry.mood || entry.moodSent) continue;
+    /* Shënohet para dërgimit, që dy shkrime rëresht të mos e përsërisin. */
+    entry.moodSent = true;
+    try {
+      await api.put(`/me/sessions/${encodeURIComponent(entry.id)}/mood`, {
+        mood_label: entry.mood,
+        mood_after: sessionMoodValue(entry.mood),
+      });
+    } catch (err) {
+      /* Le të provohet sërish me ndryshimin tjetër — p.sh. kur kolona
+         `mood_label` nuk është ende te databaza (503). */
+      entry.moodSent = false;
+      throw err;
+    }
+  }
+}
 
 /* ─────────────── të preferuarat dhe shkarkimet ─────────────── */
 

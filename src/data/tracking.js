@@ -42,26 +42,6 @@ export const SESSION_MOODS = [
   { v: 3, e: "🥹", c: "#E8A3C0", label: "Çlirim emocional" },
 ];
 
-/**
- * Shkalla me emra e Profilit — kartela e poshtërme.
- *
- * ⚠️  NUK ËSHTË MË I NJËJTI VARG ME `SESSION_MOODS`.
- *
- *     Deri më 14 dhjetor 2026 ishte alias i tij, që e njëjta pyetje të mos
- *     bëhej me dy fjalorë. Atë ditë pyetja pas seancës u bë më e gjerë, kurse
- *     kjo kartelë mbeti si ishte: klientja tha që "kete do e modifikojme me
- *     vone". Ndaj këtu rrin kopja e vjetër, e paprekur, derisa të vendosë ajo.
- *
- *     Këtu `v` ËSHTË njësia dalluese — kartela e njeh të zgjedhurën me
- *     `moodToday === mood.v` — ndaj të katërt duhet të mbeten të ndryshme.
- */
-export const MOODS = [
-  { v: 2, e: "😌", c: "#7BC97B", label: "i/e qetë" },
-  { v: 3, e: "🌊", c: "#5BA8D0", label: "i/e lehtësuar" },
-  { v: 4, e: "💗", c: "#E0657E", label: "i/e plotë" },
-  { v: 5, e: "✨",     c: "#E0A93C", label: "i/e lumtur" },
-];
-
 /** Vlera 1–5 e një etikete seance, ose `null` nëse etiketa nuk njihet. */
 export const sessionMoodValue = (label) =>
   SESSION_MOODS.find((m) => m.label === label)?.v ?? null;

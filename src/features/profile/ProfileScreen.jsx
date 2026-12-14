@@ -14,7 +14,7 @@ import { SavedPosts } from "../community/SavedPosts.jsx";
 import { MedalCase } from "./MedalCase.jsx";
 import { DailyRhythm } from "./DailyRhythm.jsx";
 import { MoodFaces } from "./MoodFaces.jsx";
-import { MoodTracker } from "./MoodTracker.jsx";
+import { ExperienceBars } from "./ExperienceBars.jsx";
 import { HabitTracker } from "./HabitTracker.jsx";
 import { DeleteAccount } from "./DeleteAccount.jsx";
 
@@ -91,14 +91,13 @@ export function ProfileScreen() {
       <SavedPosts />
 
       {/*
-            ⚠️  DY KARTELA "SI U NDJEVE SOT?", ME QËLLIM.
-
-                Kartela me fytyra u rikthye më 14 dhjetor 2026, SIPËR asaj me
-                emra. Të dyja ruajnë veç e veç dhe nuk preken me njëra-tjetrën
-                — shih `MoodFaces` dhe `STORAGE_KEYS.faces`.
+            Kartela me fytyra u rikthye më 14 dhjetor 2026 — shih `MoodFaces`.
+            Nën të rrinte një kartelë e dytë me katër fjalë, që e përsëriste
+            pyetjen e fundit të meditimit; klientja e zëvendësoi atë ditë me
+            përmbledhjen e përjetimeve, që nuk pyet, vetëm numëron.
           */}
           <MoodFaces />
-          <MoodTracker />
+          <ExperienceBars />
       <HabitTracker />
 
       {/*

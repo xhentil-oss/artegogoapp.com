@@ -15,9 +15,9 @@ const ngjyra = ngjyraSipas(FACE_MOODS);
  * ⚠️  FUNKSION MË VETE, JO KOPJE E KARTELËS POSHTË.
  *
  *     Klientja e tha shkoqur: "kto te dyja skan lidhje me njera tjetren".
- *     Ndaj kjo shkruan te `STORAGE_KEYS.faces`, kurse `MoodTracker` te
- *     `STORAGE_KEYS.moods`. Zgjedhja këtu nuk prek kartelen poshtë, nuk
- *     prek grafikun e saj, dhe nuk prek përgjigjen që jepet pas seancës.
+ *     Ndaj kjo shkruan te `STORAGE_KEYS.faces`, kurse pyetja e fundit të
+ *     meditimit te `STORAGE_KEYS.moods`. Zgjedhja këtu nuk prek asgjë poshtë
+ *     në faqe dhe nuk prek përgjigjen që jepet pas seancës.
  *
  *     Kjo hartë rri vetëm te pajisja: `services/userData` nuk ka përshtatës
  *     për këtë çelës, sepse serveri nuk ka ende ku ta mbajë.
