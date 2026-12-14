@@ -128,3 +128,111 @@ export const rotationDay = (date = new Date(), startedAt = null) => {
      telefonit — nuk duhet të japë ditë zero a negative. */
   return Math.max(1, sot - nisja + 1);
 };
+
+/* ═══════════════════════════════════════════════════════════════
+ *  RADHA E CIKLIT TË RADHËS
+ * ═══════════════════════════════════════════════════════════════
+ *
+ * Kërkesë e klientes, 14 dhjetor 2026: kur mbarojnë të 12 meditimet e një
+ * sllot, cikli i ardhshëm të mos nisë sërish nga i pari, por nga një zë
+ * tjetër — "pak e ndryshueshme si radhë".
+ *
+ * ⚠️  CIKLI I PARË MBETET SIÇ ËSHTË: dita 1 jep zërin e parë. Ajo radhë u
+ *     caktua me dorë nga klientja dhe nuk duhet prekur te takimi i parë me
+ *     aplikacionin.
+ *
+ * ⚠️  ASNJË MEDITIM NUK HUMBET DHE ASNJË NUK PËRSËRITET BRENDA CIKLIT.
+ *     Cikli vetëm rrotullohet: me 12 zëra dhe fillim te i 5-ti, radha bëhet
+ *     5·6·7…12·1·2·3·4. Një zgjedhje e vërtetë e rastit do ta linte dikë
+ *     jashtë për javë të tëra dhe do të përsëriste dikë tjetër dy herë.
+ *
+ * ⚠️  NUK ËSHTË I RASTIT, ËSHTË I PAPARASHIKUESHËM. `Math.random()` do të
+ *     jepte një përgjigje tjetër te çdo rifreskim i faqes, dhe serveri do
+ *     të dërgonte njoftim për një meditim të tretë. Fillimi llogaritet nga
+ *     numri i ciklit me një hash të fiksuar: i njëjti për të gjithë, i
+ *     njëjti sot dhe nesër, dhe i njëjti te serveri.
+ *
+ * ⚠️  E NJËJTA FORMULË SI TE `api/src/routes/notifications.js`. Po të
+ *     ndryshojë njëra anë pa tjetrën, njoftimi dhe kartela ndahen sërish.
+ */
+
+/**
+ * FNV-1a mbi `çelës:cikël`, me një përzierje përfundimtare.
+ *
+ * ⚠️  PËRZIERJA NUK ËSHTË ZBUKURIM. Pa të, dy cikle të njëpasnjëshme ndryshojnë
+ *     vetëm te shkronja e fundit e tekstit, dhe FNV-ja e mbyll punën pikërisht
+ *     me atë shkronjë: rezultatet dalin një progresion aritmetik. E mata —
+ *     hapat ishin 2, 3, 4, 5, 6 me radhë, pra lista "e ndryshueshme" rrëshqiste
+ *     me një zë për cikël dhe kthehej te fillimi si më parë.
+ *
+ *     Mbyllja e MurmurHash3-it (`fmix32`) e shpërndan ndryshimin e një biti
+ *     mbi të gjithë fjalën.
+ */
+const trazo = (celesi, cikli) => {
+  const tekst = `${celesi}:${cikli}`;
+  let h = 2166136261;
+  for (let i = 0; i < tekst.length; i += 1) {
+    h ^= tekst.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+
+  h ^= h >>> 16;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  h = Math.imul(h, 3266489909);
+  h ^= h >>> 16;
+  return h >>> 0;
+};
+
+/**
+ * Zëri nga i cili nis një cikël.
+ *
+ * ⚠️  NDËRTOHET HAP PAS HAPI NGA CIKLI I PARË, jo me një hash të vetëm mbi
+ *     numrin e ciklit. Provova së pari atë rrugën e shkurtër dhe ishte e
+ *     gabuar: fillimi i ri duhet krahasuar me zërin e FUNDIT të ciklit që
+ *     sapo mbaroi, dhe ai varet nga fillimi i atij cikli — pra nga i njëjti
+ *     rregull, një hap më lart. Me një hash të vetëm, ndreqja e një cikli
+ *     prishte krahasimin e të ardhshmit: 88 përsëritje te 500 cikle.
+ *
+ * ⚠️  Hapi mes dy cikleve rri mes 1 dhe `gjatesia - 2`:
+ *       · 0 do ta niste ciklin e ri nga i njëjti zë si i mëparshmi;
+ *       · `gjatesia - 1` do ta vendoste zërin e djeshëm si të parin e sotëm.
+ *     Pra përsëritja dy ditë rresht bëhet e PAMUNDUR, jo e rrallë.
+ *
+ * ⚠️  Lista me 1 ose 2 zëra nuk rrotullohet fare: me dy zëra çdo rrotullim i
+ *     mundshëm e përsërit njërin te kalimi. Ato mbeten siç ishin.
+ *
+ * Unaza rrjedh nga cikli i parë deri te i sotmi — pak mijëra mbledhje të
+ * plota në rastin më të keq, pra pa kosto të matshme.
+ */
+const fillimiICiklit = (cikli, gjatesia, celesi) => {
+  if (cikli <= 0 || gjatesia <= 2) return 0;
+
+  let fillimi = 0;
+  for (let c = 1; c <= cikli; c += 1) {
+    const hap = 1 + (trazo(celesi, c) % (gjatesia - 2));
+    fillimi = (fillimi + hap) % gjatesia;
+  }
+  return fillimi;
+};
+
+/**
+ * Indeksi i zërit që shfaqet sot, brenda listës së një slloti.
+ *
+ * @param {number} day       dita e rrotullimit, duke nisur nga 1
+ * @param {number} gjatesia  sa zëra ka lista
+ * @param {string} celesi    slloti (`morning` · `noon` · `evening`) — që tri
+ *                           listat të mos rrotullohen të gjitha njësoj
+ * @returns {number} indeks 0-bazë
+ */
+export function rhythmIndex(day, gjatesia, celesi = "") {
+  if (!(gjatesia > 0)) return 0;
+
+  /* `day` vjen nga serveri te disa rrugë; një vlerë e papritur nuk duhet të
+     japë indeks jashtë listës. */
+  const d = Math.max(1, Math.floor(Number(day) || 1)) - 1;
+  const cikli = Math.floor(d / gjatesia);
+  const brenda = d % gjatesia;
+
+  return (fillimiICiklit(cikli, gjatesia, celesi) + brenda) % gjatesia;
+}

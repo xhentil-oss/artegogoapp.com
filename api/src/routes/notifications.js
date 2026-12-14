@@ -101,6 +101,58 @@ function rotationDay(localDate, startDate = null) {
  *     Pa të, një server i ringarkuar para SQL-së do t'i linte njoftimet pa
  *     meditim fare.
  */
+/**
+ * ═══════════════════════════════════════════════════════════════
+ *  RADHA E CIKLIT TË RADHËS — KOPJE FJALË PËR FJALË
+ * ═══════════════════════════════════════════════════════════════
+ *
+ * ⚠️  BURIMI ËSHTË `src/domain/rhythm.js` → `rhythmIndex`. Këto dy kopje
+ *     DUHET të mbeten identike: aplikacioni nuk importon dot nga `api/`, dhe
+ *     serveri nuk importon dot nga `src/`. Nëse ndryshon njëra pa tjetrën,
+ *     njoftimi i mëngjesit premton një meditim dhe kartela hap një tjetër —
+ *     defekti që ka ndodhur tashmë dy herë, më 20 nëntor dhe më 14 dhjetor.
+ *
+ *     Komentet e plota — pse hapi rri mes 1 dhe `gjatesia - 2`, pse unaza
+ *     rrjedh nga cikli i parë, pse hash-it i duhet përzierja përfundimtare —
+ *     rrinë te skedari i aplikacionit.
+ */
+const trazo = (celesi, cikli) => {
+  const tekst = `${celesi}:${cikli}`;
+  let h = 2166136261;
+  for (let i = 0; i < tekst.length; i += 1) {
+    h ^= tekst.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+
+  h ^= h >>> 16;
+  h = Math.imul(h, 2246822507);
+  h ^= h >>> 13;
+  h = Math.imul(h, 3266489909);
+  h ^= h >>> 16;
+  return h >>> 0;
+};
+
+const fillimiICiklit = (cikli, gjatesia, celesi) => {
+  if (cikli <= 0 || gjatesia <= 2) return 0;
+
+  let fillimi = 0;
+  for (let c = 1; c <= cikli; c += 1) {
+    const hap = 1 + (trazo(celesi, c) % (gjatesia - 2));
+    fillimi = (fillimi + hap) % gjatesia;
+  }
+  return fillimi;
+};
+
+function rhythmIndex(day, gjatesia, celesi = "") {
+  if (!(gjatesia > 0)) return 0;
+
+  const d = Math.max(1, Math.floor(Number(day) || 1)) - 1;
+  const cikli = Math.floor(d / gjatesia);
+  const brenda = d % gjatesia;
+
+  return (fillimiICiklit(cikli, gjatesia, celesi) + brenda) % gjatesia;
+}
+
 async function pickForSlot(userId, slot, localDate, startDate = null) {
   const lista = await query(
     `SELECT ${FUSHAT_E_MEDITIMIT}
@@ -114,10 +166,9 @@ async function pickForSlot(userId, slot, localDate, startDate = null) {
 
   if (lista.length > 0) {
     const dita = rotationDay(localDate, startDate);
-    /* `% length` dy herë: një numër i papritur negativ do të jepte indeks
-       jashtë listës. */
-    const i = (((dita - 1) % lista.length) + lista.length) % lista.length;
-    return lista[i];
+    /* Cikli i radhës nis nga një zë tjetër — shih `rhythmIndex` më lart.
+       `slot` është çelësi, i njëjti që përdor edhe aplikacioni. */
+    return lista[rhythmIndex(dita, lista.length, slot)];
   }
 
   return one(

@@ -3,8 +3,12 @@
  *
  * Kërkesë e klientes, 20 nëntor 2026: tre hapat e ditës nuk zgjidhen më nga
  * një rregull, por ndjekin një listë të caktuar prej saj. Dita 1 jep zërin e
- * parë të secilës listë, dita 2 të dytin, e kështu me radhë; kur një listë
- * mbaron, nis nga kreu.
+ * parë të secilës listë, dita 2 të dytin, e kështu me radhë.
+ *
+ * ⚠️  KUR LISTA MBARON, CIKLI I RADHËS NUK NIS NGA KREU (kërkesë e klientes,
+ *     14 dhjetor 2026). Nis nga një zë tjetër dhe vazhdon rrethor — 5·6·7…
+ *     12·1·2·3·4. Radha e shkruar këtu mbetet ajo e ciklit TË PARË; më tej
+ *     vetëm rrotullohet. Shih `domain/rhythm.js` → `rhythmIndex`.
  *
  * ⚠️  LISTAT KANË GJATËSI TË NDRYSHME (12 · 12 · 13), ME QËLLIM. Secila ecën
  *     më vete, ndaj çiftëzimi mëngjes–drekë–darkë ndryshon nga java në javë.

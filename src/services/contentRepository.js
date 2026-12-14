@@ -19,6 +19,7 @@ import {
   seriesFromServer,
 } from "./catalog.js";
 import { RHYTHM_ORDER } from "../data/dailyRhythmOrder.js";
+import { rhythmIndex } from "../domain/rhythm.js";
 import {
   MEDITATIONS,
   listTechniques,
@@ -237,6 +238,9 @@ const gjejZerin = (hyrje) => {
   return MEDITATIONS.find((m) => pastro(m.title) === kerkuar) ?? null;
 };
 
+/** Id-ja e hapit te aplikacioni → slloti te databaza. */
+const SLLOTI_I_HAPIT = { morning: "morning", midday: "noon", evening: "evening" };
+
 export const rhythmPick = (step, day = 1) => {
   /* Pranohet edhe vetëm qëllimi, siç thirrej para 20 nëntorit 2026. */
   const hapi = typeof step === "string" ? { intent: step } : (step ?? {});
@@ -273,7 +277,13 @@ export const rhythmPick = (step, day = 1) => {
       : RHYTHM_ORDER[hapi.id];
 
   if (Array.isArray(lista) && lista.length > 0) {
-    const fillimi = (((day - 1) % lista.length) + lista.length) % lista.length;
+    /*
+     * ⚠️  ÇELËSI ËSHTË SLLOTI I DATABAZËS, jo id-ja e hapit. Aplikacioni e
+     *     quan drekën `midday`, serveri `noon` — dhe po t'i jepnim secilit
+     *     emrin e vet, dy anët do të rrotulloheshin ndryshe dhe njoftimi do
+     *     të premtonte një meditim tjetër nga kartela.
+     */
+    const fillimi = rhythmIndex(day, lista.length, SLLOTI_I_HAPIT[hapi.id] ?? hapi.id);
     for (let hap = 0; hap < lista.length; hap += 1) {
       const gjetur = gjejZerin(lista[(fillimi + hap) % lista.length]);
       if (gjetur) return gjetur;
