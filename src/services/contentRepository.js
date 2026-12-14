@@ -11,7 +11,13 @@ import { SLOT_POOLS } from "../data/slotPools.js";
 import { SERIES, PROGRAMS, SHORTS, SOUNDSCAPES, LIVE_SESSIONS } from "../data/catalog.js";
 import { LIFE_AREAS, ALL_AREAS } from "../data/lifeAreas.js";
 import { adminState } from "./adminStore.js";
-import { feedFromServer, liveFromServer, programsFromServer, seriesFromServer } from "./catalog.js";
+import {
+  feedFromServer,
+  liveFromServer,
+  programsFromServer,
+  rhythmFromServer,
+  seriesFromServer,
+} from "./catalog.js";
 import { RHYTHM_ORDER } from "../data/dailyRhythmOrder.js";
 import {
   MEDITATIONS,
@@ -249,7 +255,23 @@ export const rhythmPick = (step, day = 1) => {
    *     Po të binte, një gabim shtypi te një rresht do ta nxirrte gjithë ditën
    *     nga radha që klientja pret të shohë.
    */
-  const lista = RHYTHM_ORDER[hapi.id];
+  /*
+   * SERVERI E THOTË I PARI, LISTA E SHKRUAR MBETET RRJETË.
+   *
+   * ⚠️  Para 14 dhjetorit 2026 vendimi rrinte vetëm te `RHYTHM_ORDER`, pra
+   *     brenda paketës. Ndryshimi i tij kërkonte një version të ri te Play
+   *     Store, ndërsa njoftimet lexonin tashmë nga databaza — dhe dy anët
+   *     ndaheshin sa herë që preknim njërën. Tani paneli i lëviz të dyja.
+   *
+   * ⚠️  Vetëm kur serveri ka vërtet zëra për këtë hap. Një listë bosh do ta
+   *     zbrazte kartelën e ritmit, dhe do të dukej si difekt i aplikacionit.
+   */
+  const ngaServeri = rhythmFromServer()?.[hapi.id];
+  const lista =
+    Array.isArray(ngaServeri) && ngaServeri.length > 0
+      ? ngaServeri.map((id) => ({ id }))
+      : RHYTHM_ORDER[hapi.id];
+
   if (Array.isArray(lista) && lista.length > 0) {
     const fillimi = (((day - 1) % lista.length) + lista.length) % lista.length;
     for (let hap = 0; hap < lista.length; hap += 1) {

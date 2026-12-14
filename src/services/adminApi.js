@@ -1,5 +1,11 @@
 import { api, upload } from "./api.js";
-import { refreshFeed, refreshLive, refreshMeditations, refreshSeries } from "./catalog.js";
+import {
+  refreshFeed,
+  refreshLive,
+  refreshMeditations,
+  refreshRhythm,
+  refreshSeries,
+} from "./catalog.js";
 import { isDatabaseId } from "../lib/ids.js";
 
 /**
@@ -454,7 +460,8 @@ export async function uploadMeditationCover(file) {
 export async function createMeditation(body) {
   try {
     const meditation = await api.post("/admin/meditations", body);
-    await refreshMeditations();
+    /* Edhe ritmi: meditimi mund të ketë hyrë te mëngjesi, dreka ose darka. */
+    await Promise.all([refreshMeditations(), refreshRhythm()]);
     return { ok: true, meditation };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Meditimi nuk u ruajt." };
@@ -464,7 +471,7 @@ export async function createMeditation(body) {
 export async function updateMeditation(id, patch) {
   try {
     const meditation = await api.put(`/admin/meditations/${encodeURIComponent(id)}`, patch);
-    await refreshMeditations();
+    await Promise.all([refreshMeditations(), refreshRhythm()]);
     return { ok: true, meditation };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Ndryshimi nuk u ruajt." };
@@ -475,7 +482,9 @@ export async function updateMeditation(id, patch) {
 export async function setMeditationPublished(id, on) {
   try {
     const meditation = await api.post(`/admin/meditations/${encodeURIComponent(id)}/publish`, { on });
-    await refreshMeditations();
+    /* Heqja nga botimi e nxjerr edhe nga ritmi ditor: të dy burimet e
+       filtrojnë me `published_at`, ndaj lista duhet rilexuar. */
+    await Promise.all([refreshMeditations(), refreshRhythm()]);
     return { ok: true, meditation };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Gjendja nuk u ndryshua." };
@@ -485,7 +494,7 @@ export async function setMeditationPublished(id, on) {
 export async function deleteMeditation(id) {
   try {
     await api.del(`/admin/meditations/${encodeURIComponent(id)}`);
-    await refreshMeditations();
+    await Promise.all([refreshMeditations(), refreshRhythm()]);
     return { ok: true };
   } catch (err) {
     return { ok: false, error: err?.message ?? "Fshirja dështoi." };

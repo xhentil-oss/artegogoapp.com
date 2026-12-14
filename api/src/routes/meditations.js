@@ -194,6 +194,109 @@ async function kaVideo() {
   return videoOk;
 }
 
+/**
+ * A e ka `notification_pools` kolonën `position` (`122_ritmi_njoftimet.sql`)?
+ *
+ * Pa të, radha e ritmit nuk ekziston ende: sllotet ruhen gjithsesi, thjesht
+ * pa pozicion, dhe serveri bie te zgjedhja e rastësishme e vjetër.
+ */
+let pozicionOk = null;
+async function kaPozicion() {
+  if (pozicionOk === null) {
+    try {
+      const rows = await query("SHOW COLUMNS FROM notification_pools LIKE 'position'");
+      pozicionOk = rows.length > 0;
+    } catch {
+      pozicionOk = false;
+    }
+  }
+  return pozicionOk;
+}
+
+/** Sllotet e lejuara të ritmit ditor — si te `notification_pools.slot`. */
+const SLLOTET = ["morning", "noon", "evening"];
+
+/**
+ * RUAN PËR CILËN PJESË TË DITËS VLEN KY MEDITIM.
+ *
+ * ⚠️  BURIMI ËSHTË `notification_pools`, i njëjti që lexojnë njoftimet
+ *     (`pickForSlot`) dhe kartela e ritmit (`GET /content/rhythm`). Prandaj
+ *     një prekje te paneli ndryshon të dyja njëherësh — para 14 dhjetorit
+ *     2026 lista e kartelës rrinte e shkruar brenda aplikacionit dhe
+ *     ndryshohej vetëm me një ndërtim të ri.
+ *
+ * ⚠️  POZICIONI I NJË SLLOTI QË TASHMË E KA KËTË MEDITIM NUK PREKET. Ndryshe,
+ *     ruajtja e një titulli do ta hidhte meditimin në fund të radhës — pra
+ *     dita e nesërme e të gjithëve do të ndërronte pa e kërkuar askush.
+ *
+ * @param {string} id      meditimi
+ * @param {string[]} slots sllotet e zgjedhura; listë bosh = «Asnjë»
+ */
+async function ruajSllotet(id, slots) {
+  const zgjedhur = [
+    ...new Set(
+      (Array.isArray(slots) ? slots : [])
+        .map((s) => String(s ?? "").trim().toLowerCase())
+        .filter((s) => SLLOTET.includes(s))
+    ),
+  ];
+
+  /* Heqja e para: kështu një slot i çzgjedhur ikën edhe kur asnjë nuk mbetet. */
+  await query(
+    `DELETE FROM notification_pools
+      WHERE meditation_id = ?${
+        zgjedhur.length ? ` AND slot NOT IN (${zgjedhur.map(() => "?").join(", ")})` : ""
+      }`,
+    [id, ...zgjedhur]
+  );
+
+  if (zgjedhur.length === 0) return;
+
+  const pozicion = await kaPozicion();
+  for (const slot of zgjedhur) {
+    const ekziston = await one(
+      `SELECT meditation_id${pozicion ? ", `position`" : ""}
+         FROM notification_pools WHERE slot = ? AND meditation_id = ?`,
+      [slot, id]
+    );
+
+    if (!pozicion) {
+      if (!ekziston) {
+        await query("INSERT INTO notification_pools (slot, meditation_id) VALUES (?, ?)", [slot, id]);
+      }
+      continue;
+    }
+
+    /*
+     * Rreshti ekziston dhe e ka pozicionin: mos e prek.
+     *
+     * ⚠️  Por një rresht me `position` NULL NUK numërohet as nga njoftimet,
+     *     as nga kartela — pra meditimi do të dukej i zgjedhur te paneli dhe
+     *     nuk do të dilte kurrë. Atij i jepet pozicion, si të ishte i ri.
+     */
+    if (ekziston && ekziston.position !== null && ekziston.position !== undefined) continue;
+
+    /* Hyn i fundit te radha e atij slloti — dita e sotme e askujt nuk lëviz. */
+    const fundi = await one(
+      "SELECT COALESCE(MAX(`position`), 0) AS n FROM notification_pools WHERE slot = ?",
+      [slot]
+    );
+    const rendi = Number(fundi?.n ?? 0) + 1;
+
+    if (ekziston) {
+      await query(
+        "UPDATE notification_pools SET `position` = ? WHERE slot = ? AND meditation_id = ?",
+        [rendi, slot, id]
+      );
+    } else {
+      await query(
+        "INSERT INTO notification_pools (slot, meditation_id, `position`) VALUES (?, ?, ?)",
+        [slot, id, rendi]
+      );
+    }
+  }
+}
+
 function mungesa() {
   if (multerMungon) return multerMungon;
   if (!audioDir()) return "AUDIO_DIR nuk është vendosur te cPanel → Setup Node.js App.";
@@ -516,6 +619,10 @@ adminRoutes.get("/meditations", async (req, res, next) => {
               m.cover_url, m.description, m.benefits, m.is_premium, m.published_at,
               m.technique_id, m.category_id, m.audio_url, m.updated_at,
               ${video ? "m.video_url," : "NULL AS video_url,"}
+              /* Nën-pyetje, jo JOIN: një meditim mund të jetë te tre sllote
+                 njëherësh, dhe një JOIN do ta kthente rreshtin tri herë. */
+              (SELECT GROUP_CONCAT(p.slot) FROM notification_pools p
+                WHERE p.meditation_id = m.id) AS slots,
               t.name AS technique_name, c.name AS category_name
          FROM meditations m
          LEFT JOIN techniques t ON t.id = m.technique_id
@@ -545,9 +652,11 @@ adminRoutes.get("/meditations", async (req, res, next) => {
 
 /** Rreshti ashtu si e sheh paneli — rruga e audios zëvendësohet me një flamur. */
 function publikues(row) {
-  const { audio_url, video_url, ...rest } = row;
+  const { audio_url, video_url, slots, ...rest } = row;
   return {
     ...rest,
+    /* `GROUP_CONCAT` kthen "morning,evening" ose NULL — paneli pret listë. */
+    slots: slots ? String(slots).split(",").filter((s) => SLLOTET.includes(s)) : [],
     has_audio: Boolean(audio_url),
     audio_path: audio_url ?? null,
     has_video: Boolean(video_url),
@@ -678,6 +787,9 @@ adminRoutes.post("/meditations", async (req, res, next) => {
       ]
     );
 
+    /* Mëngjes / drekë / darkë — listë bosh do të thotë «Asnjë». */
+    if (Array.isArray(req.body?.slots)) await ruajSllotet(id, req.body.slots);
+
     res.status(201).json(publikues(await lexo(id)));
   } catch (err) {
     next(err);
@@ -690,6 +802,8 @@ const lexo = async (id) =>
             m.cover_url, m.description, m.benefits, m.is_premium, m.published_at,
             m.technique_id, m.category_id, m.audio_url, m.updated_at,
             ${(await kaVideo()) ? "m.video_url," : "NULL AS video_url,"}
+            (SELECT GROUP_CONCAT(p.slot) FROM notification_pools p
+              WHERE p.meditation_id = m.id) AS slots,
             t.name AS technique_name, c.name AS category_name
        FROM meditations m
        LEFT JOIN techniques t ON t.id = m.technique_id
@@ -711,7 +825,12 @@ const lexo = async (id) =>
 adminRoutes.put("/meditations/:id", async (req, res, next) => {
   const f = fushat(req.body ?? {});
   const celesat = Object.keys(f);
-  if (celesat.length === 0) return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
+  /* Sllotet nuk rrinë te `meditations`, ndaj numërohen veç: një ndryshim që
+     prek VETËM ritmin ditor është i vlefshëm. */
+  const sllote = Array.isArray(req.body?.slots);
+  if (celesat.length === 0 && !sllote) {
+    return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
+  }
 
   try {
     const aktual = await one(
@@ -736,7 +855,7 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
       delete f.video_url;
       const vendi = celesat.indexOf("video_url");
       if (vendi >= 0) celesat.splice(vendi, 1);
-      if (celesat.length === 0) {
+      if (celesat.length === 0 && !sllote) {
         return res.status(400).json({ error: "Asnjë fushë për të ndryshuar." });
       }
     }
@@ -764,10 +883,15 @@ adminRoutes.put("/meditations/:id", async (req, res, next) => {
       return res.status(400).json({ error: "Hiqe nga botimi para se të heqësh audion." });
     }
 
-    await query(
-      `UPDATE meditations SET ${celesat.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`,
-      [...celesat.map((k) => f[k]), req.params.id]
-    );
+    if (celesat.length > 0) {
+      await query(
+        `UPDATE meditations SET ${celesat.map((k) => `${k} = ?`).join(", ")} WHERE id = ?`,
+        [...celesat.map((k) => f[k]), req.params.id]
+      );
+    }
+
+    /* Ndryshohet edhe PAS botimit — kërkesë e klientes, 14 dhjetor 2026. */
+    if (sllote) await ruajSllotet(req.params.id, req.body.slots);
 
     res.json(publikues(await lexo(req.params.id)));
   } catch (err) {

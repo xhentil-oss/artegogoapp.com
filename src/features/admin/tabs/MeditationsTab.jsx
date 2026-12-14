@@ -314,7 +314,16 @@ function MeditationRow({
             {item.title}
           </div>
           <div style={{ color: T.faint, fontSize: 11.5, marginTop: 2, ...sx.truncate }}>
-            {[item.technique_name, item.category_name, kohezgjatja(item.duration_sec)]
+            {[
+              item.technique_name,
+              item.category_name,
+              kohezgjatja(item.duration_sec),
+              /* Ritmi ditor duket pa u hapur forma — ndryshe duhej hapur
+                 secili meditim për të kujtuar ku ishte vendosur. */
+              SLLOTET.filter((x) => item.slots?.includes(x.id))
+                .map((x) => x.label)
+                .join(" + ") || null,
+            ]
               .filter(Boolean)
               .join(" · ")}
           </div>
@@ -417,6 +426,9 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
   const [coverUrl, setCoverUrl] = useState(item?.cover_url ?? "");
   const [audioPath, setAudioPath] = useState(item?.audio_path ?? "");
   const [videoPath, setVideoPath] = useState(item?.video_path ?? "");
+  const [slots, setSlots] = useState(() =>
+    Array.isArray(item?.slots) ? item.slots : []
+  );
   const [durationSec, setDurationSec] = useState(item?.duration_sec ?? 0);
   const [isPremium, setIsPremium] = useState(item ? Boolean(item.is_premium) : true);
   const [publish, setPublish] = useState(item ? Boolean(item.published_at) : true);
@@ -531,6 +543,7 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
       coverUrl: coverUrl.trim(),
       audioPath: audioPath.trim(),
       videoPath: videoPath.trim(),
+      slots,
       durationSec,
       isPremium,
       /* Te redaktimi botimi ndryshohet me çelësin e rreshtit, jo këtu: një
@@ -752,6 +765,48 @@ function MeditationForm({ item = null, taxonomy, maxMB, videoMaxMB, onSave, onCa
         />
       </Field>
 
+      {/* ─── ritmi ditor ─── */}
+      <Field label="Ritmi ditor" hint="ku shfaqet si praktikë e ditës — mund edhe asnjë, mund edhe të tria">
+        <div style={{ display: "flex", gap: 8 }}>
+          {SLLOTET.map((sllot) => {
+            const zgjedhur = slots.includes(sllot.id);
+            return (
+              <button
+                key={sllot.id}
+                type="button"
+                onClick={() =>
+                  setSlots((e) =>
+                    e.includes(sllot.id) ? e.filter((x) => x !== sllot.id) : [...e, sllot.id]
+                  )
+                }
+                aria-pressed={zgjedhur}
+                className="ag-press"
+                style={{
+                  flex: 1,
+                  padding: "11px 8px",
+                  borderRadius: radii.md,
+                  border: `1px solid ${zgjedhur ? T.ink : T.line}`,
+                  background: zgjedhur ? T.ink : T.bg,
+                  color: zgjedhur ? "#fff" : T.sub,
+                  fontSize: 12,
+                  fontWeight: 800,
+                  cursor: "pointer",
+                }}
+              >
+                {sllot.label}
+              </button>
+            );
+          })}
+        </div>
+        <div style={{ color: T.faint, fontSize: 11, marginTop: 6 }}>
+          {slots.length === 0
+            ? "Asnjë — nuk hyn te ritmi ditor."
+            : `Hyn i fundit te radha: ${SLLOTET.filter((x) => slots.includes(x.id))
+                .map((x) => x.label.toLowerCase())
+                .join(", ")}.`}
+        </div>
+      </Field>
+
       <Kuti
         label="Kërkon abonim"
         note="Hiqe vetëm nëse ky meditim duhet të dëgjohet falas nga të gjithë."
@@ -814,6 +869,20 @@ function Kuti({ label, note, checked, onChange }) {
     </label>
   );
 }
+
+/**
+ * TRE PJESËT E DITËS.
+ *
+ * ⚠️  `id` duhet të jetë saktësisht vlera e `notification_pools.slot` te
+ *     databaza (`morning` · `noon` · `evening`). Serveri i refuzon të tjerat
+ *     në heshtje, ndaj një shtyp i gabuar këtu do të dukej si një prekje që
+ *     nuk ruhet kurrë.
+ */
+const SLLOTET = [
+  { id: "morning", label: "Mëngjes" },
+  { id: "noon", label: "Drekë" },
+  { id: "evening", label: "Darkë" },
+];
 
 /** Lexon kohëzgjatjen nga vetë skedari, pa e ngarkuar askund. */
 function audioDuration(file) {

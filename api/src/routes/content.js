@@ -301,4 +301,44 @@ router.get("/blocks", async (_req, res, next) => {
   }
 });
 
+/**
+ * RITMI DITOR — cilat meditime i përkasin mëngjesit, drekës dhe darkës.
+ *
+ * ⚠️  DERI MË 14 DHJETOR 2026 KJO LISTË RRINTE E SHKRUAR TE APLIKACIONI
+ *     (`src/data/dailyRhythmOrder.js`), ndërsa njoftimet e lexonin nga
+ *     `notification_pools`. Dy burime për të njëjtën gjë: njëri ndryshohej
+ *     me SQL, tjetri me një ndërtim të ri — dhe sa herë që njëri lëvizte pa
+ *     tjetrin, njoftimi premtonte një meditim dhe kartela hapte një tjetër.
+ *
+ *     Tani burimi është një i vetëm, dhe paneli e ndryshon me një prekje.
+ *     Lista e shkruar te aplikacioni mbetet vetëm si rrjetë sigurie për
+ *     çastin kur serveri nuk përgjigjet.
+ *
+ * ⚠️  `position IS NOT NULL` dhe `published_at IS NOT NULL` — njësoj si te
+ *     `pickForSlot` i njoftimeve. Dy anët duhet të zgjedhin të njëjtin zë
+ *     për të njëjtën ditë; një filtër i ndryshëm këtu do t'i ndante sërish.
+ */
+router.get("/rhythm", async (_req, res, next) => {
+  try {
+    const rows = await query(
+      `SELECT p.slot, p.meditation_id, p.\`position\`
+         FROM notification_pools p
+         JOIN meditations m ON m.id = p.meditation_id
+        WHERE m.published_at IS NOT NULL AND p.\`position\` IS NOT NULL
+        ORDER BY p.slot, p.\`position\``
+    );
+
+    const dalja = { morning: [], noon: [], evening: [] };
+    for (const row of rows) {
+      if (dalja[row.slot]) dalja[row.slot].push(row.meditation_id);
+    }
+    res.json(dalja);
+  } catch (err) {
+    /* Tabela mund të mos ekzistojë te një instalim i ri — atëherë
+       aplikacioni bie te lista e vet, pa u prishur ekrani. */
+    if (err?.code === "ER_NO_SUCH_TABLE") return res.json({ morning: [], noon: [], evening: [] });
+    next(err);
+  }
+});
+
 module.exports = router;

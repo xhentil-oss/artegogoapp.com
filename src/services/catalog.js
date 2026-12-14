@@ -417,6 +417,51 @@ export async function refreshSeries() {
   return fresh;
 }
 
+/* ─────────────── RITMI DITOR ─────────────── */
+
+/**
+ * Cilat meditime i përkasin mëngjesit, drekës dhe darkës — nga serveri.
+ *
+ * ⚠️  DERI MË 14 DHJETOR 2026 KJO LISTË RRINTE E SHKRUAR TE APLIKACIONI
+ *     (`src/data/dailyRhythmOrder.js`). Pasoja: ndryshimi i saj kërkonte një
+ *     ndërtim të ri dhe një version të ri te Play Store, ndërsa njoftimet e
+ *     lexonin tashmë nga databaza — dy burime që ndaheshin nga njëri-tjetri
+ *     sa herë që preknim vetëm njërin.
+ *
+ *     Tani paneli e vendos, serveri e thotë, dhe lista e shkruar mbetet
+ *     vetëm rrjetë sigurie për çastin kur serveri nuk përgjigjet.
+ */
+let serverRhythm = null;
+
+export const rhythmFromServer = () => serverRhythm;
+
+/** Slloti i databazës → id-ja e hapit te aplikacioni. */
+const HAPI_I_SLLOTIT = { morning: "morning", noon: "midday", evening: "evening" };
+
+async function fetchRhythm() {
+  const data = await api.get("/content/rhythm", { auth: false });
+  if (!data || typeof data !== "object") return null;
+
+  const dalja = {};
+  for (const [slot, hapi] of Object.entries(HAPI_I_SLLOTIT)) {
+    const lista = Array.isArray(data[slot]) ? data[slot].filter(Boolean) : [];
+    if (lista.length > 0) dalja[hapi] = lista;
+  }
+  /* Një përgjigje krejt bosh NUK e zëvendëson listën e shkruar: do të
+     linte ritmin ditor pa asnjë meditim, dhe do të dukej si difekt. */
+  return Object.keys(dalja).length > 0 ? dalja : null;
+}
+
+/** Rilexon ritmin — pas çdo ndryshimi te paneli. */
+export async function refreshRhythm() {
+  const fresh = await fetchRhythm().catch(() => null);
+  if (fresh) {
+    serverRhythm = fresh;
+    commitCatalog(lastResult);
+  }
+  return fresh;
+}
+
 /** Kur u lexua feed-i i fundit — për `refreshFeedIfStale`. */
 let feedReadAt = 0;
 
@@ -523,18 +568,20 @@ export async function hydrateCatalog() {
      * Programet merren paralelisht, dhe dështimi i tyre NUK e prish katalogun:
      * pa meditime aplikacioni s'ka çfarë të tregojë, pa programe ka.
      */
-    const [rows, programs, blocks, feed, live, series] = await Promise.all([
+    const [rows, programs, blocks, feed, live, series, rhythm] = await Promise.all([
       fetchAllMeditations(),
       fetchPrograms().catch(() => null),
       fetchBlocks().catch(() => null),
       fetchFeed().catch(() => null),
       fetchLive().catch(() => null),
       fetchSeries().catch(() => null),
+      fetchRhythm().catch(() => null),
     ]);
     serverPrograms = programs;
     serverFeed = feed;
     serverLive = live;
     serverSeries = series;
+    if (rhythm) serverRhythm = rhythm;
     if (feed) feedReadAt = Date.now();
     if (blocks) replaceBlocks(blocks);
     katalogLexuarMe = Date.now();
@@ -603,5 +650,6 @@ if (typeof document !== "undefined") {
     katalogLexuarMe = Date.now(); /* para kërkesës — që dy ngjarje të njëpasnjëshme të mos lexojnë dy herë */
     refreshMeditations();
     refreshSeries();
+    refreshRhythm();
   });
 }
