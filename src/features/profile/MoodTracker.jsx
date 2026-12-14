@@ -2,10 +2,12 @@ import { useState } from "react";
 import { T } from "../../theme/tokens.js";
 import { sx } from "../../theme/styles.js";
 import { MOODS, PERIODS } from "../../data/tracking.js";
-import { lastDays, lastMonths } from "../../lib/time.js";
 import { useProgress } from "../../store/ProgressContext.jsx";
 import { SegmentedControl } from "../../components/ui/Controls.jsx";
 import { DotChart } from "../../components/ui/Charts.jsx";
+import { buildPoints, ngjyraSipas } from "./moodPoints.js";
+
+const moodColor = ngjyraSipas(MOODS);
 
 /** Gjendja emocionale e ditës + kurbë historike. */
 export function MoodTracker() {
@@ -84,32 +86,4 @@ export function MoodTracker() {
       />
     </section>
   );
-}
-
-/** Ngjyra e pikës — mood-i më i afërt me vlerën (mesataret janë dhjetore). */
-function moodColor(value) {
-  return MOODS.reduce(
-    (closest, mood) => (Math.abs(mood.v - value) < Math.abs(closest.v - value) ? mood : closest),
-    MOODS[2]
-  ).c;
-}
-
-function buildPoints(period, moods) {
-  if (period === "year") {
-    return lastMonths(12).map((month) => {
-      const values = Object.entries(moods)
-        .filter(([key]) => key.startsWith(month.key))
-        .map(([, value]) => value);
-      return {
-        label: month.initial,
-        value: values.length ? values.reduce((a, b) => a + b, 0) / values.length : null,
-      };
-    });
-  }
-
-  const days = period === "week" ? 7 : 30;
-  return lastDays(days).map((day) => ({
-    label: period === "week" ? day.weekday : day.dayOfMonth,
-    value: moods[day.key] ?? null,
-  }));
 }

@@ -13,6 +13,7 @@ import { UserCollections } from "./UserCollections.jsx";
 import { SavedPosts } from "../community/SavedPosts.jsx";
 import { MedalCase } from "./MedalCase.jsx";
 import { DailyRhythm } from "./DailyRhythm.jsx";
+import { MoodFaces } from "./MoodFaces.jsx";
 import { MoodTracker } from "./MoodTracker.jsx";
 import { HabitTracker } from "./HabitTracker.jsx";
 import { DeleteAccount } from "./DeleteAccount.jsx";
@@ -89,7 +90,15 @@ export function ProfileScreen() {
           "të mijat", dhe "Ruaj" te feed-i e ka premtuar pikërisht këtë vend. */}
       <SavedPosts />
 
-      <MoodTracker />
+      {/*
+            ⚠️  DY KARTELA "SI U NDJEVE SOT?", ME QËLLIM.
+
+                Klientja e kërkoi kthimin e kartelës me fytyra më 14 dhjetor
+                2026, SIPËR asaj me emra, sepse ajo poshtë do të ndryshohet më
+                vonë. Të dyja shkruajnë te e njëjta ditë — shih `MoodFaces`.
+          */}
+          <MoodFaces />
+          <MoodTracker />
       <HabitTracker />
 
       {/*
