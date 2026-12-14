@@ -8,7 +8,24 @@ import reactHooks from "eslint-plugin-react-hooks";
  * Ekzekuto: `npm run lint`
  */
 export default [
-  { ignores: ["dist/**", "node_modules/**"] },
+  /*
+   * ⚠️  Pakot e ndërtuara NUK kontrollohen.
+   *
+   *     `android/` dhe `ios/` mbajnë një kopje të `dist/`-it të ditës që u
+   *     bë `cap sync`. Pa këto rreshta, `npm run lint` nxjerr mbi 1500
+   *     "gabime" te kodi i minifikuar — dhe të katër gabimet e vërteta te
+   *     burimi humbasin mes tyre. U mat më 14 dhjetor 2026: 1535 nga 1538
+   *     ishin te skedarë të gjeneruar.
+   */
+  {
+    ignores: [
+      "dist/**",
+      "node_modules/**",
+      "android/app/build/**",
+      "android/app/src/main/assets/**",
+      "ios/App/App/public/**",
+    ],
+  },
 
   js.configs.recommended,
 

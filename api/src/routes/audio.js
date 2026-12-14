@@ -20,13 +20,41 @@ const router = express.Router();
 /** Sa gjatë vlen një lidhje. E shkurtër me qëllim: lidhjet ndahen. */
 const LINK_TTL_SEC = Number(process.env.AUDIO_TTL_SEC || 3600);
 
-function signedUrl(path, userId) {
+/**
+ * Jetëgjatësia e një lidhjeje, e matur me vetë meditimin.
+ *
+ * ⚠️  NJË ORË NUK MJAFTON PËR NJË MEDITIM TË GJATË, DHE DËSHTIMI DO TË VINTE
+ *     NË MES TË PRAKTIKËS.
+ *
+ *     Skedari nuk shkarkohet i tëri në fillim: luajtësi kërkon copë pas cope
+ *     me `Range`, dhe çdo copë kalon sërish nga `audio.php`, i cili kontrollon
+ *     `expires`. Te një meditim 90-minutësh, copa e minutës së 61-të do të
+ *     merrte 403 — zëri do të ndalej pa asnjë shpjegim, pikërisht aty ku
+ *     njeriu është më i zhytur. E njëjta gjë te çdo kthim pas një ndërprerjeje
+ *     rrjeti, sepse edhe ai nis një `Range` të ri.
+ *
+ *     Sot meditimi më i gjatë është 13 minuta, ndaj kjo nuk ka ndodhur ende.
+ *     Vlen për ditën kur të shtohen ato 30–90 minutëshet.
+ *
+ * ⚠️  DYFISHI I KOHËZGJATJES, jo sa ajo: njeriu mund ta ndalë meditimin,
+ *     t'i përgjigjet një telefonate dhe të kthehet. Plus gjysmë ore, që edhe
+ *     një meditim i shkurtër të durojë një pushim.
+ *
+ *     Mbetet i kufizuar në kohë dhe i lidhur me llogarinë — pra lidhja e
+ *     ndarë me dikë tjetër vazhdon të skadojë.
+ */
+const ttlPerMeditimin = (durationSec) => {
+  const sekonda = Number(durationSec) || 0;
+  return Math.max(LINK_TTL_SEC, sekonda * 2 + 1800);
+};
+
+function signedUrl(path, userId, ttlSec = LINK_TTL_SEC) {
   const secret = process.env.AUDIO_SECRET;
   if (!secret || secret.length < 32) {
     throw new Error("AUDIO_SECRET mungon ose është nën 32 shenja.");
   }
 
-  const expires = Math.floor(Date.now() / 1000) + LINK_TTL_SEC;
+  const expires = Math.floor(Date.now() / 1000) + Math.round(ttlSec);
   /*
    * `userId` hyn te nënshkrimi që një lidhje e kopjuar të mos vlejë për
    * llogari tjetër — dhe që abuzimi të gjurmohet te burimi.
@@ -59,7 +87,8 @@ function signedUrl(path, userId) {
 router.get("/:meditationId", requireAuth, async (req, res, next) => {
   try {
     const row = await one(
-      "SELECT id, title, audio_url, video_url, is_premium, published_at FROM meditations WHERE id = ?",
+      `SELECT id, title, audio_url, video_url, is_premium, published_at, duration_sec
+         FROM meditations WHERE id = ?`,
       [req.params.meditationId]
     );
 
@@ -74,10 +103,11 @@ router.get("/:meditationId", requireAuth, async (req, res, next) => {
       return res.status(402).json({ error: "Ky meditim kërkon abonim.", requiresSubscription: true });
     }
 
+    const ttl = ttlPerMeditimin(row.duration_sec);
     res.json({
-      url: signedUrl(path, req.userId),
+      url: signedUrl(path, req.userId, ttl),
       kind,
-      expires_in: LINK_TTL_SEC,
+      expires_in: ttl,
     });
   } catch (err) {
     next(err);
