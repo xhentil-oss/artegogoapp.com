@@ -97,6 +97,18 @@ export const storage = {
 export const STORAGE_KEYS = {
   habits: "habits",
   moods: "moods",
+  /**
+   * Gjendja e ditës me fytyra — kartela e sipërme te profili.
+   *
+   * ⚠️  ËSHTË NJË GJË TJETËR NGA `moods`.
+   *
+   *     `moods` mban përgjigjen pas seancës (i/e qetë, i/e lehtësuar…) dhe
+   *     shkon te serveri. Kjo këtu është kartela me pesë fytyra: funksion
+   *     më vete, me kërkesë të klientes më 14 dhjetor 2026. Një zënie e
+   *     vetme për të dyja do të thoshte që njëra t'ia fshinte tjetrës
+   *     përgjigjen e të njëjtës ditë.
+   */
+  faces: "faces",
   history: "history",
   session: "session",
   /** Seancat që përdoruesi ndërton vetë dhe i ruan me emër. */

@@ -25,6 +25,8 @@ const ProgressContext = createContext(null);
 export function ProgressProvider({ children }) {
   const habits = usePersistentMap(STORAGE_KEYS.habits);
   const moods = usePersistentMap(STORAGE_KEYS.moods);
+  /* Kartela me fytyra — hartë e vet, shih `STORAGE_KEYS.faces`. */
+  const faces = usePersistentMap(STORAGE_KEYS.faces);
   const sessions = usePersistentMap(STORAGE_KEYS.history);
 
   const today = dayKey();
@@ -137,6 +139,11 @@ export function ProgressProvider({ children }) {
   const setMood = useCallback(
     (value) => moods.update((prev) => ({ ...prev, [today]: value })),
     [moods, today]
+  );
+
+  const setFace = useCallback(
+    (value) => faces.update((prev) => ({ ...prev, [today]: value })),
+    [faces, today]
   );
 
   /**
@@ -309,11 +316,16 @@ export function ProgressProvider({ children }) {
       moods: moods.data,
       moodToday: moods.data[today],
       setMood,
+
+      faces: faces.data,
+      faceToday: faces.data[today],
+      setFace,
     }),
     [
       history, dailyHistory, recordSession, tagLastSession,
       meditationDays, streak, record, medals, rewards, refreshRewards,
       habits.data, today, habitScore, toggleHabit, moods.data, setMood,
+      faces.data, setFace,
       rhythmToday, completeRhythmStep,
     ]
   );

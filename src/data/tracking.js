@@ -57,17 +57,15 @@ export const sessionMoodValue = (label) =>
 /**
  * SHKALLA ME FYTYRA — e rikthyer më 14 dhjetor 2026, me kërkesë të klientes.
  *
- * ⚠️  DY SHKALLË, NJË E DHËNË E VETME.
+ * ⚠️  DY SHKALLË TË PAVARURA.
  *
  *     `SESSION_MOODS` mban katër gjendje me emra, të gjitha të mira: dikush
  *     nuk del nga një meditim "i/e trishtuar", ndaj ajo shkallë nuk zbret dot
- *     nën 2. Kjo këtu mbërrin deri te 1 dhe e mbulon tërë ditën, jo vetëm
- *     çastin pas seancës.
+ *     nën 2, dhe ajo është që shkon te serveri.
  *
- *     Të dyja shkruajnë te e NJËJTA hartë ditësh (`STORAGE_KEYS.moods`), sepse
- *     të dyja përgjigjen të njëjtës pyetje me të njëjtën shkallë 1–5. Një
- *     hartë e dytë do të thoshte dy përgjigje për të njëjtën ditë, dhe grafiku
- *     e medaljet nuk do të dinin cilën të besonin.
+ *     Kjo këtu mbërrin deri te 1 dhe e mbulon tërë ditën, jo vetëm çastin
+ *     pas seancës. Ruhet veç, te `STORAGE_KEYS.faces`: dy pyetje të ndryshme,
+ *     dy përgjigje të ndryshme.
  */
 export const FACE_MOODS = [
   { v: 5, e: "😁", c: "#2BB673" },

@@ -10,22 +10,23 @@ import { buildPoints, ngjyraSipas } from "./moodPoints.js";
 const ngjyra = ngjyraSipas(FACE_MOODS);
 
 /**
- * Kartela e vjetër me pesë fytyra — e rikthyer më 14 dhjetor 2026.
+ * Kartela me pesë fytyra — e rikthyer më 14 dhjetor 2026.
  *
- * ⚠️  DY KARTELA, E NJËJTA DITË.
+ * ⚠️  FUNKSION MË VETE, JO KOPJE E KARTELËS POSHTË.
  *
- *     Kjo rri SIPËR `MoodTracker`-it, me kërkesë të klientes: ajo poshtë do
- *     të ndryshohet më vonë. Deri atëherë të dyja shkruajnë te e njëjta
- *     hartë (`STORAGE_KEYS.moods`), ndaj një fytyrë e zgjedhur këtu ndryshon
- *     edhe atë që tregon kartela poshtë, dhe anasjelltas. Kjo nuk është
- *     harresë: dy harta do të thoshin dy përgjigje për të njëjtën ditë, dhe
- *     as grafiku as medaljet nuk do të dinin cilën të besonin.
+ *     Klientja e tha shkoqur: "kto te dyja skan lidhje me njera tjetren".
+ *     Ndaj kjo shkruan te `STORAGE_KEYS.faces`, kurse `MoodTracker` te
+ *     `STORAGE_KEYS.moods`. Zgjedhja këtu nuk prek kartelen poshtë, nuk
+ *     prek grafikun e saj, dhe nuk prek përgjigjen që jepet pas seancës.
+ *
+ *     Kjo hartë rri vetëm te pajisja: `services/userData` nuk ka përshtatës
+ *     për këtë çelës, sepse serveri nuk ka ende ku ta mbajë.
  */
 export function MoodFaces() {
   const [period, setPeriod] = useState("week");
-  const { moods, moodToday, setMood } = useProgress();
+  const { faces, faceToday, setFace } = useProgress();
 
-  const points = buildPoints(period, moods);
+  const points = buildPoints(period, faces);
 
   return (
     <section style={{ ...sx.panel, marginBottom: 16 }}>
@@ -34,11 +35,11 @@ export function MoodFaces() {
 
       <div style={{ display: "flex", justifyContent: "space-between", gap: 8, marginBottom: 22 }}>
         {FACE_MOODS.map((mood) => {
-          const selected = moodToday === mood.v;
+          const selected = faceToday === mood.v;
           return (
             <button
               key={mood.v}
-              onClick={() => setMood(mood.v)}
+              onClick={() => setFace(mood.v)}
               className="ag-press"
               style={{
                 flex: 1,

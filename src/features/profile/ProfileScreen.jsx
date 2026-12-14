@@ -93,9 +93,9 @@ export function ProfileScreen() {
       {/*
             ⚠️  DY KARTELA "SI U NDJEVE SOT?", ME QËLLIM.
 
-                Klientja e kërkoi kthimin e kartelës me fytyra më 14 dhjetor
-                2026, SIPËR asaj me emra, sepse ajo poshtë do të ndryshohet më
-                vonë. Të dyja shkruajnë te e njëjta ditë — shih `MoodFaces`.
+                Kartela me fytyra u rikthye më 14 dhjetor 2026, SIPËR asaj me
+                emra. Të dyja ruajnë veç e veç dhe nuk preken me njëra-tjetrën
+                — shih `MoodFaces` dhe `STORAGE_KEYS.faces`.
           */}
           <MoodFaces />
           <MoodTracker />
