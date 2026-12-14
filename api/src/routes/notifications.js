@@ -132,6 +132,32 @@ async function pickForSlot(userId, slot, localDate, startDate = null) {
   );
 }
 
+/**
+ * DITA KUR U HAP LLOGARIA — spiranca e ritmit ditor.
+ *
+ * ⚠️  LEXOHET NGA DATABAZA KUR `requireAuth` NUK E KA SJELLË.
+ *
+ *     Ndryshe ky ekran varet nga një skedar i dytë (`src/auth.js`, ku
+ *     `created_at` u shtua te SELECT-i i rreshtit të përdoruesit). Po të
+ *     ngarkohej vetëm `src/routes/`, spiranca do të vinte `null`, dhe
+ *     `rotationDay` do të binte heshtur te formula e vjetër e kalendarit —
+ *     pra njoftimi do të tregonte një meditim dhe kartela e ritmit një
+ *     tjetër, pikërisht defekti që kjo punë mbylli. Ndodhi më 14 dhjetor
+ *     2026, dhe prandaj rruga nuk varet më nga ai skedar.
+ *
+ * ⚠️  Një kërkesë shtesë vetëm kur mungon: kur `requireAuth` e sjell, nuk
+ *     preket databaza fare.
+ */
+async function hapjaELlogarise(req) {
+  if (req.user?.created_at) return req.user.created_at;
+  try {
+    const row = await one("SELECT created_at FROM users WHERE id = ?", [req.userId]);
+    return row?.created_at ?? null;
+  } catch {
+    return null;
+  }
+}
+
 /** Data e sotme sipas zonës kohore të përdoruesit — kurrë sipas klientit. */
 const localToday = (user) =>
   new Intl.DateTimeFormat("en-CA", { timeZone: user.timezone || "Europe/Tirane" }).format(new Date());
@@ -169,6 +195,7 @@ me.use(requireAuth);
 me.get("/reminders/today", async (req, res, next) => {
   try {
     const today = localToday(req.user);
+    const nisja = await hapjaELlogarise(req);
     const reminders = await query(
       `SELECT reminder_type, time_of_day, is_enabled FROM reminders WHERE user_id = ?`,
       [req.userId]
@@ -183,7 +210,7 @@ me.get("/reminders/today", async (req, res, next) => {
           slot,
           time: reminder?.time_of_day ?? null,
           enabled: Boolean(reminder?.is_enabled),
-          meditation: await pickForSlot(req.userId, slot, today, req.user?.created_at ?? null),
+          meditation: await pickForSlot(req.userId, slot, today, nisja),
         };
       })
     );
