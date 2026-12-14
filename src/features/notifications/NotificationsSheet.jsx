@@ -34,14 +34,29 @@ import { useBodyScrollLock } from "../../hooks/useBodyScrollLock.js";
  */
 export function NotificationsSheet() {
   const { closeNotifications } = useNavigation();
-  const { reminders, updateReminders, subscription } = useSession();
+  const { account, reminders, updateReminders, subscription } = useSession();
   const { playItems } = usePlayback();
   useBodyScrollLock();
 
-  /* E njëjta ditë rrotullimi si te kartela e ritmit, që njoftimi dhe kartela
-     të tregojnë të njëjtin meditim për të njëjtin çast. Kalendari, jo ditët e
-     praktikuara — shih `domain/rhythm.js` → `rotationDay`. */
-  const items = dailyNotifications(reminders, rotationDay());
+  /*
+   * E NJËJTA DITË SI TE KARTELA E RITMIT — me spirancën e llogarisë.
+   *
+   * ⚠️  KËTU RRINTE DEFEKTI (14 dhjetor 2026). Ky ekran thërriste
+   *     `rotationDay()` pa asnjë argument, pra ditët nga viti 1970 (~20802),
+   *     ndërsa kartela e ritmit llogariste ditët nga hapja e llogarisë
+   *     (~105). Të dyja lexonin të njëjtat lista, por nga dy vende të
+   *     ndryshme të tyre — ndaj njoftimi premtonte një meditim dhe kartela
+   *     hapte një tjetër.
+   *
+   *     Kërkoi tre ngarkime te serveri për t'u gjetur, sepse dukej si gabim
+   *     i tij: ky ekran nuk e pyet serverin fare, e llogarit vetë.
+   *
+   * ⚠️  `account?.createdAt` duhet të jetë i njëjti burim si te
+   *     `DailyRhythm.jsx`. Po ta marrë njëri nga `useSession` dhe tjetri nga
+   *     diku tjetër, ndarja kthehet pa u vënë re.
+   */
+  const dita = rotationDay(new Date(), account?.createdAt ?? null);
+  const items = dailyNotifications(reminders, dita);
   const trial = trialEndingNotification(subscription);
 
   const toggle = (slotId) =>
