@@ -3,6 +3,7 @@ import { STORAGE_KEYS } from "./storage.js";
 import { findMeditation } from "./contentRepository.js";
 import { postFromServer } from "./catalog.js";
 import { isDatabaseId } from "../lib/ids.js";
+import { sessionMoodValue } from "../data/tracking.js";
 /* Etiketa e ditës mbahet te një vend i vetëm: dy kopje devijojnë, dhe grafiku
    do të tregonte "31 Gsh" ndërsa historiku "Sot" për të njëjtën ditë. */
 import { dayLabel } from "../domain/history.js";
@@ -164,7 +165,18 @@ const history = {
         duration_sec: Math.round((entry.min ?? 0) * 60),
         completed: true,
         source: entry.source ?? "library",
-        mood_after: entry.mood ?? null,
+        /*
+         * ⚠️  NUMËR, JO ETIKETË.
+         *
+         *     `meditation_sessions.mood_after` është TINYINT me kontroll
+         *     1–5. Deri më 14 dhjetor 2026 këtu nisej vetë fjala
+         *     ("i/e qetë"), dhe shpëtonte vetëm sepse seanca gati gjithmonë
+         *     shkonte te serveri PËRPARA se njeriu të shtypte gjendjen. Kur
+         *     radha ndryshonte — internet i ngadaltë, shtypje e shpejtë —
+         *     MySQL-ja e hidhte posët tërë seancën, me gjithë minutat dhe
+         *     ditën e streak-ut.
+         */
+        mood_after: sessionMoodValue(entry.mood) ?? null,
       });
       entry.id = saved?.id ?? null;
     }

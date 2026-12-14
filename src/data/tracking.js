@@ -12,45 +12,57 @@ export const HABITS = [
 ];
 
 /**
- * FJALORI I VETËM I GJENDJES.
+ * GJENDJET PAS SEANCËS — harta e re, me kërkesë të klientes, 14 dhjetor 2026.
  *
- * Të njëjtat katër etiketa dalin pas seancës dhe te Profili. Deri më 8
- * dhjetor 2026 ishin dy grupe të ndryshme: ekrani i fundit kishte katër
- * etiketa me emra, Profili kishte pesë fytyra pa emra, dhe të dyja shkruanin
- * te vende të ndryshme. Kështu e njëjta pyetje bëhej dy herë dhe përgjigja e
- * parë nuk dukej askund. Klientja kërkoi më 8 dhjetor 2026 që te Profili të
- * dalin po këta emra.
+ * Deri më sot ishin katër. Katër fjalë nuk e mbulojnë atë që ndodh vertët
+ * pas një meditimi: dikush del i çliruar me lot në sy, dikush me energji në
+ * trup, dikush sapo ka kaluar një mur që e kishte përpara. Ato tani kanë
+ * secila kutinë e vet.
  *
- * ⚠️  `v` DUHET TË MBETET I NDRYSHËM PËR SECILIN.
+ * ⚠️  `v` ËSHTË SHKALLA 1–5 E GRAFIKUT, JO NJËSIA DALLUESE.
  *
- *     Zgjedhja te Profili njihet me `moodToday === mood.v`. Po t'i jepnim
- *     "i/e qetë" dhe "i/e lehtësuar" të njëjtën vlerë, shtypja e njërës do
- *     të ndriçonte të dyja njëherësh.
+ *     Databaza e ruan gjendjen si numër 1–5 (`moods.mood_score`, me kontroll
+ *     në server), dhe `DotChart` e vendos pikën me `(value - 1) / 4`. Nëntë
+ *     gjendje nuk hyjnë dot në pesë numra pa përsëritje, ndaj disa e ndajnë
+ *     të njëjtën `v`. Kjo është në rregull VETËM sepse këtu zgjedhja njihet
+ *     nga `label`. Mos e kopjo këtë varg te një ekran që krahason `v`.
  *
- * ⚠️  SHKALLA MBETET 1–5, EDHE PSE VLERA 1 NUK PËRDORET MË.
- *
- *     Grafiku te `DotChart` e vendos pikën me `(value - 1) / 4`, pra pret
- *     tavanin 5. Katër gjendjet zënë 2–5 që dallimi mes tyre të duket te
- *     kurba; po t'i shtrydhnim të katra lart, grafiku do të ishte një vijë e
- *     drejtë. Të dhënat e vjetra me vlerën 1 vizatohen ende saktë.
- *
- * Radha këtu është radha në ekran, te të dy vendet: nga më e qeta te më e
- * ngritura.
+ *     Radha e numrave është sa lart të ngre gjendja, jo sa e mirë është:
+ *     "Tejkalim Rezistence" dhe "Çlirim emocional" janë punë e mbaruar mirë,
+ *     thjesht e lënë njeriun më të qetë se të ngritur.
  */
 export const SESSION_MOODS = [
-  { v: 2, e: "😌", c: "#7BC97B", label: "i/e qetë" },
-  { v: 3, e: "🌊", c: "#5BA8D0", label: "i/e lehtësuar" },
-  { v: 4, e: "💗", c: "#E0657E", label: "i/e plotë" },
-  { v: 5, e: "✨", c: "#E0A93C", label: "i/e lumtur" },
+  { v: 4, e: "😌", c: "#7BC97B", label: "Qetësi" },
+  { v: 4, e: "🌊", c: "#5BA8D0", label: "Lehtësim / Paqe" },
+  { v: 5, e: "💗", c: "#E0657E", label: "Plotësi / Hapje Zemre" },
+  { v: 5, e: "✨",     c: "#E0A93C", label: "Gëzim / Lumturi" },
+  { v: 5, e: "⚡",     c: "#F2994A", label: "Energji / Liri" },
+  { v: 3, e: "🧱", c: "#B07CD0", label: "Tejkalim Rezistence" },
+  { v: 4, e: "〰️", c: "#8E7CE0", label: "Vibrime / Pulsime" },
+  { v: 3, e: "🥹", c: "#E8A3C0", label: "Çlirim emocional" },
 ];
 
 /**
- * Alias historik: Profili e njeh shkallën si `MOODS`.
- * I njëjti varg, që të mos ndahen kurrë më në dy fjalorë.
+ * Shkalla me emra e Profilit — kartela e poshtërme.
+ *
+ * ⚠️  NUK ËSHTË MË I NJËJTI VARG ME `SESSION_MOODS`.
+ *
+ *     Deri më 14 dhjetor 2026 ishte alias i tij, që e njëjta pyetje të mos
+ *     bëhej me dy fjalorë. Atë ditë pyetja pas seancës u bë më e gjerë, kurse
+ *     kjo kartelë mbeti si ishte: klientja tha që "kete do e modifikojme me
+ *     vone". Ndaj këtu rrin kopja e vjetër, e paprekur, derisa të vendosë ajo.
+ *
+ *     Këtu `v` ËSHTË njësia dalluese — kartela e njeh të zgjedhurën me
+ *     `moodToday === mood.v` — ndaj të katërt duhet të mbeten të ndryshme.
  */
-export const MOODS = SESSION_MOODS;
+export const MOODS = [
+  { v: 2, e: "😌", c: "#7BC97B", label: "i/e qetë" },
+  { v: 3, e: "🌊", c: "#5BA8D0", label: "i/e lehtësuar" },
+  { v: 4, e: "💗", c: "#E0657E", label: "i/e plotë" },
+  { v: 5, e: "✨",     c: "#E0A93C", label: "i/e lumtur" },
+];
 
-/** Vlera 1–5 e një etikete, ose `null` nëse etiketa nuk njihet. */
+/** Vlera 1–5 e një etikete seance, ose `null` nëse etiketa nuk njihet. */
 export const sessionMoodValue = (label) =>
   SESSION_MOODS.find((m) => m.label === label)?.v ?? null;
 

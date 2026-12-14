@@ -60,7 +60,6 @@ export function CompletionSheet({ sequence }) {
         display: "flex",
         flexDirection: "column",
         alignItems: "center",
-        justifyContent: "center",
         padding: `${padTop(28)} 28px ${padBottom(28)}`,
         overflowY: "auto",
         WebkitOverflowScrolling: "touch",
@@ -85,7 +84,19 @@ export function CompletionSheet({ sequence }) {
         ))}
       </div>
 
-      <div className="ag-page" style={{ width: "100%", maxWidth: 420, textAlign: "center", position: "relative" }}>
+      {/*
+        ⚠️  `margin: auto` NË VEND TË `justifyContent: center`.
+
+            Me nëntë gjendje, përmbajtja e kalon ekranin te telefonat e vegjël.
+            Një flë kolone me `justify-content: center` që rrëshqet e PRET
+            kreun: rrëshqitja nuk shkon dot mbi pikën zero, dhe unaza me
+            "Urime" mbetet e padukshme. `margin: auto` e qendron njësoj kur
+            ka vend, dhe e lëshon qendrimin kur s'ka.
+      */}
+      <div
+        className="ag-page"
+        style={{ width: "100%", maxWidth: 420, margin: "auto 0", textAlign: "center", position: "relative" }}
+      >
         <div
           style={{
             width: FLUID.completionRing,
@@ -159,7 +170,16 @@ export function CompletionSheet({ sequence }) {
         )}
 
         <div style={{ color: onDark.primary, fontSize: 15, fontWeight: 600, marginBottom: 14 }}>Si u ndjeve?</div>
-        <div style={{ display: "flex", gap: 8, justifyContent: "center", marginBottom: 30, flexWrap: "wrap" }}>
+        {/* Tre kolona, jo një rresht: "Plotësi / Hapje Zemre" nuk hyn dot
+            përkrah tetë të tjerave te një ekran telefoni. */}
+        <div
+          style={{
+            display: "grid",
+            gridTemplateColumns: "repeat(3, 1fr)",
+            gap: 8,
+            marginBottom: 30,
+          }}
+        >
           {SESSION_MOODS.map((option) => {
             const selected = mood === option.label;
             return (
@@ -171,19 +191,31 @@ export function CompletionSheet({ sequence }) {
                   background: selected ? onDark.fillStrong : "rgba(255,255,255,0.08)",
                   border: `1px solid ${selected ? "rgba(255,255,255,0.6)" : "rgba(255,255,255,0.15)"}`,
                   borderRadius: radii.lg,
-                  padding: "10px 12px",
+                  padding: "10px 6px",
                   cursor: "pointer",
                   display: "flex",
                   flexDirection: "column",
                   alignItems: "center",
+                  justifyContent: "center",
                   gap: 5,
-                  minWidth: 64,
+                  minHeight: 78,
                   transition: "all .2s",
                   transform: selected ? "scale(1.05)" : "scale(1)",
                 }}
               >
-                <span style={{ fontSize: 24 }}>{option.e}</span>
-                <span style={{ color: "#fff", fontSize: 11 }}>{option.label}</span>
+                <span style={{ fontSize: 22 }}>{option.e}</span>
+                {/* `hyphens` dhe `lineHeight` e mbajnë emrin brenda kutisë edhe
+                    te ekranet e ngushta, pa e prerë fjalën në mes. */}
+                <span
+                  style={{
+                    color: "#fff",
+                    fontSize: 10.5,
+                    lineHeight: 1.25,
+                    hyphens: "auto",
+                  }}
+                >
+                  {option.label}
+                </span>
               </button>
             );
           })}
