@@ -3,6 +3,7 @@ import { clamp } from "../../lib/format.js";
 import { freqFor } from "../../domain/intent.js";
 import { secondsBefore, totalSeconds } from "../../domain/sequence.js";
 import { useDemoAudio } from "../../hooks/useDemoAudio.js";
+import { REASON } from "../../services/audio.js";
 import { useTrackAudio } from "../../hooks/useTrackAudio.js";
 import { useInterval } from "../../hooks/useInterval.js";
 
@@ -313,6 +314,28 @@ export function usePlayerEngine(sequence, onComplete, onLap = null) {
       else playFile();
       return;
     }
+
+    /*
+     * ⚠️  AUDIOJA DËSHTOI — "LUAJ" PROVON SËRISH, NUK BIE TE TONET.
+     *
+     *     Deri më 14 dhjetor 2026, kur skedari i një meditimi të vërtetë nuk
+     *     hapej, `real` ishte `false` dhe shtypja e "Luaj" kalonte te tingujt
+     *     demo — pra njeriu që kishte nisur një meditim merrte një ton të
+     *     zbrazët, ose, me volum të ulët, asgjë fare. Nga jashtë dukej si
+     *     "butoni Play nuk funksionon më".
+     *
+     *     Tani kërkohet sërish skedari, nga sekonda ku mbeti (shih
+     *     `useTrackAudio.play`). Tonet mbeten vetëm për bllqet lokale, që
+     *     nuk kanë skedar te serveri, dhe për rastet ku rimarrja nuk ka
+     *     kuptim: hyrje e munguar ose abonim.
+     */
+    if (
+      audioStatus === "unavailable" &&
+      (audioReason === REASON.OFFLINE || audioReason === REASON.MISSING)
+    ) {
+      playFile();
+      return;
+    }
     if (tonePlaying) {
       continueRef.current = false;
       stopTone();
@@ -326,7 +349,10 @@ export function usePlayerEngine(sequence, onComplete, onLap = null) {
        mungon nxjerr zë e nuk nxjerr gabim. */
     playTone(freqFor(current?.intent));
     setTonePlaying(true);
-  }, [real, filePlaying, pauseFile, playFile, tonePlaying, stopTone, audioStatus, playTone, current]);
+  }, [
+    real, filePlaying, pauseFile, playFile, tonePlaying, stopTone,
+    audioStatus, audioReason, playTone, current,
+  ]);
 
   const seek = useCallback(
     (deltaSeconds) => {

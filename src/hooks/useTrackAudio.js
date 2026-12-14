@@ -44,8 +44,27 @@ import { readOffline } from "../services/offlineAudio.js";
  *     për një çast kohëzgjatjen e hapit të mëparshëm.
  */
 
-/** Sa herë provohet një lidhje e re kur elementi dështon gjatë luajtjes. */
-const MAX_RETRIES = 2;
+/**
+ * Sa herë provohet një lidhje e re kur elementi dështon gjatë luajtjes.
+ *
+ * ⚠️  ISHTE 2, DHE NUK ZEROHEJ KURRË BRENDA NJË MEDITIMI (14 dhjetor 2026).
+ *
+ *     Pasoja, e raportuar nga përdoruesit: dy ndërprerje të vogla rrjeti —
+ *     një ashensor, një tunel — dhe e treta e mbyllte meditimin përfundimisht
+ *     me "Nuk u lidhëm me serverin". Tani numëruesi zerohet pas 15 sekondash
+ *     luajtjeje të qetë: një rrjet i dobët nuk mblidhet gjithë seancën.
+ */
+const MAX_RETRIES = 5;
+
+/** Sa shpesh kontrollohet nëse koha po ecën vërtet. */
+const ROJA_MS = 3000;
+
+/** Pas kaq kontrollesh pa lëvizje, provohet shtytja e butë; pastaj lidhja e re. */
+const NGECJE_SHTYTJE = 2;
+const NGECJE_RILIDHJE = 4;
+
+/** Sa kontrolle të mbara duhen që numëruesi i rimarrjeve të zerohet. */
+const QETESI_PER_ZERIM = 5;
 
 const IDLE = { id: null, status: "idle", reason: null };
 
@@ -85,6 +104,16 @@ export function useTrackAudio(meditationId) {
   const retriesRef = useRef(0);
   /** Ku ishim kur lidhja u prish — koha rikthehet pas rimarrjes. */
   const resumeAtRef = useRef(0);
+  /**
+   * Sekonda e fundit e luajtur me sukses.
+   *
+   * ⚠️  NUK MERRET NGA `el.currentTime` NË ÇASTIN E GABIMIT.
+   *
+   *     Kur elementi dështon rëndë — ose kur rrjeti kthehet pasi ai u zbraz —
+   *     `currentTime` është tashmë 0, dhe meditimi do të rinisej nga fillimi.
+   *     Prandaj ky mbahet veç, i përditësuar me çdo tik të kohës.
+   */
+  const pozicioniRef = useRef(0);
   /** Bileta e kërkesës së fundit; përgjigjet e vjetra e humbin garën. */
   const requestRef = useRef(0);
   /**
@@ -126,7 +155,10 @@ export function useTrackAudio(meditationId) {
     el.setAttribute("webkit-playsinline", "");
     elRef.current = el;
 
-    const onTime = () => setCurrentTime(el.currentTime);
+    const onTime = () => {
+      setCurrentTime(el.currentTime);
+      if (el.currentTime > 0) pozicioniRef.current = el.currentTime;
+    };
     const onMeta = () => {
       setDuration(Number.isFinite(el.duration) ? el.duration : 0);
       /* Rikthimi te vendi ku ishim, pasi lidhja u rimarr. */
@@ -143,6 +175,10 @@ export function useTrackAudio(meditationId) {
     const onPause = () => setPlaying(false);
     const onEnded = () => {
       setPlaying(false);
+      /* Mbaroi — asgjë për të rikthyer; përndryshe një dëgjim i dytë do të
+         nisej nga sekonda e fundit. */
+      pozicioniRef.current = 0;
+      resumeAtRef.current = 0;
       endedRef.current?.();
     };
 
@@ -254,6 +290,7 @@ export function useTrackAudio(meditationId) {
   useEffect(() => {
     retriesRef.current = 0;
     resumeAtRef.current = 0;
+    pozicioniRef.current = 0;
     load(meditationId);
 
     /*
@@ -279,28 +316,173 @@ export function useTrackAudio(meditationId) {
     const el = elRef.current;
     if (!el) return undefined;
 
+    let ora = null;
+
     const onError = () => {
       if (!meditationId || !readyRef.current) return;
       if (retriesRef.current >= MAX_RETRIES) {
         readyRef.current = false;
-        setLoaded({ id: meditationId, status: "unavailable", reason: REASON.MISSING });
+        /*
+         * ⚠️  ARSYEJA E VËRTETË, JO GJITHMONË "MUNGON".
+         *
+         *     Më parë këtu shkruhej gjithmonë `MISSING` — "Audio ende nuk
+         *     është ngarkuar" — edhe kur i vetmi fajtor ishte rrjeti. Mesazhi
+         *     i gënjente të dyja anët: përdoruesi mendonte se meditimi është
+         *     bosh, dhe ne kërkonim skedarin që ishte aty.
+         */
+        const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+        setLoaded({
+          id: meditationId,
+          status: "unavailable",
+          reason: offline ? REASON.OFFLINE : REASON.MISSING,
+        });
         return;
       }
+
+      const dotePerseritej = !el.paused || wantPlayRef.current;
       retriesRef.current += 1;
-      resumeAtRef.current = el.currentTime || 0;
-      load(meditationId, { autoplay: !el.paused });
+      /* `currentTime` mund të jetë zbrazur tashmë nga dështimi — shih
+         `pozicioniRef`. */
+      resumeAtRef.current = el.currentTime || pozicioniRef.current || 0;
+
+      /*
+       * PRITJE E SHKURTËR PARA RIMARRJES, E RRITUR ÇDO HERË.
+       *
+       * ⚠️  Më parë lidhja e re kërkohej në çast. Kur rrjeti kishte rënë
+       *     vërtet, të dyja provat digjeshin brenda një sekonde — pra
+       *     "dy rimarrje" ishin në të vërtetë dy e gjysmë sekonda durim,
+       *     dhe meditimi mbyllej para se telefoni të rilidhej.
+       */
+      clearTimeout(ora);
+      ora = setTimeout(
+        () => load(meditationId, { autoplay: dotePerseritej }),
+        Math.min(500 * 2 ** (retriesRef.current - 1), 8000)
+      );
     };
 
     el.addEventListener("error", onError);
-    return () => el.removeEventListener("error", onError);
+    return () => {
+      clearTimeout(ora);
+      el.removeEventListener("error", onError);
+    };
   }, [meditationId, load]);
 
+  /**
+   * ROJA E NGECJES — kur koha ndalon pa asnjë gabim.
+   *
+   * ⚠️  KY ËSHTË DEFEKTI "VAZHDON VETËM PAS SKIP 15".
+   *
+   *     Kur bufferi zbrazet në një rrjet të dobët, elementi NUK hedh
+   *     `error`: hyn në pritje dhe aty mbetet. Asnjë nga rrugët e
+   *     mësipërme nuk niset, sepse asgjë nuk ka dështuar zyrtarisht. I vetmi
+   *     që e zgjonte ishte përdoruesi, duke shtypur «+15» — sepse një
+   *     kërkim e detyron elementin të kërkojë sërish të dhëna.
+   *
+   *     Tani e bën vetë: përpara një shtytje të butë në të njëjtin vend,
+   *     dhe nëse edhe pas saj koha nuk lëviz, një lidhje të re nga po ajo
+   *     sekondë. Përdoruesi nuk e sheh — dhe pikërisht ky është qëllimi.
+   *
+   * ⚠️  VEPRON VETËM KUR ELEMENTI NUK ËSHTË NË PAUZË. Një meditim i ndalur
+   *     me dorë nuk duhet të zgjohet nga asnjë roje.
+   */
+  useEffect(() => {
+    if (!meditationId) return undefined;
+
+    let ekohetfundit = -1;
+    let ngecje = 0;
+    let qetesi = 0;
+
+    const ora = setInterval(() => {
+      const el = elRef.current;
+      if (!el || el.paused || !readyRef.current) {
+        ekohetfundit = -1;
+        ngecje = 0;
+        qetesi = 0;
+        return;
+      }
+
+      const tani = el.currentTime;
+      if (tani > ekohetfundit + 0.05) {
+        ekohetfundit = tani;
+        ngecje = 0;
+        qetesi += 1;
+        /* Luajtje e qetë për një çerek minute: harrohen rimarrjet e vjetra. */
+        if (qetesi >= QETESI_PER_ZERIM) {
+          retriesRef.current = 0;
+          qetesi = 0;
+        }
+        return;
+      }
+
+      qetesi = 0;
+      ngecje += 1;
+
+      if (ngecje === NGECJE_SHTYTJE) {
+        try {
+          el.currentTime = tani + 0.01;
+        } catch {
+          /* pa metadata — shtytja nuk bëhet dot, pret rilidhja */
+        }
+        el.play().catch(() => {});
+      } else if (ngecje >= NGECJE_RILIDHJE) {
+        ngecje = 0;
+        resumeAtRef.current = tani || pozicioniRef.current || 0;
+        load(meditationId, { autoplay: true });
+      }
+    }, ROJA_MS);
+
+    return () => clearInterval(ora);
+  }, [meditationId, load]);
+
+  /**
+   * Kthimi i rrjetit — rilidhje pa prekur asgjë.
+   *
+   * Pa këtë, kush e humbte lidhjen për një minutë mbetej me ekranin
+   * "Nuk u lidhëm me serverin" edhe pasi interneti kthehej, derisa ta mbyllte
+   * e ta rihapte meditimin.
+   */
+  useEffect(() => {
+    if (!meditationId) return undefined;
+
+    const kthehet = () => {
+      const el = elRef.current;
+      if (!el) return;
+      if (readyRef.current && !el.error) return;
+
+      retriesRef.current = 0;
+      resumeAtRef.current = pozicioniRef.current || 0;
+      load(meditationId, { autoplay: wantPlayRef.current });
+    };
+
+    window.addEventListener("online", kthehet);
+    return () => window.removeEventListener("online", kthehet);
+  }, [meditationId, load]);
+
+  /**
+   * "Luaj".
+   *
+   * ⚠️  KUR SKEDARI NUK ËSHTË GATI, BUTONI PROVON SËRISH — NUK HESHT.
+   *
+   *     Më parë këtu kthehej pa bërë asgjë. Pasi rimarrjet mbaroheshin,
+   *     shtypja e "Luaj" nuk jepte as zë, as mesazh, as shenjë — defekti
+   *     "butoni Play nuk funksionon më". Tani kërkon një lidhje të re nga
+   *     sekonda ku mbeti.
+   */
   const play = useCallback(() => {
     wantPlayRef.current = true;
     const el = elRef.current;
-    if (!el || !readyRef.current) return;
+    if (!el) return;
+
+    if (!readyRef.current) {
+      if (!meditationId) return;
+      retriesRef.current = 0;
+      resumeAtRef.current = pozicioniRef.current || 0;
+      load(meditationId, { autoplay: true });
+      return;
+    }
+
     el.play().catch(() => setPlaying(false));
-  }, []);
+  }, [meditationId, load]);
 
   const pause = useCallback(() => {
     wantPlayRef.current = false;
@@ -310,6 +492,8 @@ export function useTrackAudio(meditationId) {
   /** Rikthen kohën në zero dhe ndalon — për kalimin te hapi tjetër. */
   const reset = useCallback(() => {
     wantPlayRef.current = false;
+    pozicioniRef.current = 0;
+    resumeAtRef.current = 0;
     const el = elRef.current;
     if (!el) return;
     el.pause();
