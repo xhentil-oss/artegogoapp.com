@@ -66,6 +66,23 @@ const NGECJE_RILIDHJE = 4;
 /** Sa kontrolle të mbara duhen që numëruesi i rimarrjeve të zerohet. */
 const QETESI_PER_ZERIM = 5;
 
+/**
+ * DURIMI KUR LIDHJA E RE NUK MERRET DOT.
+ *
+ * ⚠️  15 DHJETOR 2026 — "ndalon papritur dhe thotë nuk u lidhëm me serverin".
+ *
+ *     Rimarrja me pauzë ekzistonte vetëm për gabimin e elementit media. Vetë
+ *     kërkesa për lidhjen e re dorëzohej te dështimi i parë, dhe ekrani
+ *     shkonte te "Nuk u lidhëm me serverin" me kohën te 0:00. Një tunel,
+ *     një kalim nga Wi-Fi te celulari, dhe meditimi mbyllej.
+ *
+ *     20 prova me pauzë që rritet deri në 15 sekonda japin rreth tre minuta
+ *     e gjysmë durim — kohë e mjaftueshme për çdo ndërprerje të zakonshme,
+ *     dhe prapë e fundme, që një skedar i munguar vërtet të mos presë pa fund.
+ */
+const MAX_RILIDHJE = 20;
+const PAUZA_MAX_MS = 15000;
+
 const IDLE = { id: null, status: "idle", reason: null };
 
 /**
@@ -122,6 +139,19 @@ export function useTrackAudio(meditationId) {
    * skedar të plotë në kujtesë.
    */
   const blobUrlRef = useRef(null);
+  /** Sa herë është provuar lidhja e re pas një dështimi rrjeti. */
+  const provaLidhjeRef = useRef(0);
+  /** Ora e provës së radhës — anulohet sa herë nis një ngarkim i ri. */
+  const rilidhjaRef = useRef(null);
+  /**
+   * Vetë `load`, e mbajtur te një ref.
+   *
+   * ⚠️  Prova e radhës duhet ta thërrasë `load`-in nga brenda `load`-it, dhe
+   *     një `useCallback` nuk e sheh dot vetveten — `react-hooks/immutability`
+   *     e ndal me arsye. Ref-i e zgjidh pa e bërë funksionin të varet nga
+   *     vetja dhe pa e rikrijuar atë në çdo render.
+   */
+  const loadRef = useRef(null);
 
   const [loaded, setLoaded] = useState(IDLE);
   const [duration, setDuration] = useState(0);
@@ -200,6 +230,8 @@ export function useTrackAudio(meditationId) {
       el.removeEventListener("ended", onEnded);
       readyRef.current = false;
       elRef.current = null;
+      clearTimeout(rilidhjaRef.current);
+      rilidhjaRef.current = null;
       /* Kopja e brendshme nuk duhet të mbetet në kujtesë pas player-it. */
       if (blobUrlRef.current) {
         URL.revokeObjectURL(blobUrlRef.current);
@@ -221,6 +253,9 @@ export function useTrackAudio(meditationId) {
   const load = useCallback((id, { autoplay = false } = {}) => {
     const ticket = ++requestRef.current;
     readyRef.current = false;
+    /* Një provë e mbetur pezull nuk duhet të mbivendoset mbi këtë ngarkim. */
+    clearTimeout(rilidhjaRef.current);
+    rilidhjaRef.current = null;
 
     /* Kopja e mëparshme lirohet para se të vijë e reja. */
     if (blobUrlRef.current) {
@@ -253,10 +288,39 @@ export function useTrackAudio(meditationId) {
       if (!el) return;
 
       if (!result.ok) {
+        /*
+         * ⚠️  NJË DËSHTIM RRJETI NUK E MBYLL MEDITIMIN.
+         *
+         *     `OFFLINE` do të thotë "kërkesa nuk mbërriti", jo "skedari nuk
+         *     ekziston". Dallimi është i gjithi: i pari kalon vetë, i dyti jo.
+         *
+         *     Gjendja mbetet `loading`, jo `unavailable`. Kështu motori nuk
+         *     e nis hapin tjetër, tonet nuk zëvendësojnë skedarin, dhe ekrani
+         *     tregon se po punohet në vend të një dështimi. Sekonda ku ishim
+         *     ruhet te `resumeAtRef`, që prova e radhës të vazhdojë prej aty
+         *     e të mos e kthejë meditimin në fillim.
+         *
+         *     `settledRef` NUK thirret: asgjë nuk është vendosur ende.
+         */
+        if (result.reason === REASON.OFFLINE && provaLidhjeRef.current < MAX_RILIDHJE) {
+          provaLidhjeRef.current += 1;
+          resumeAtRef.current = resumeAtRef.current || pozicioniRef.current || 0;
+          setLoaded({ id, status: "loading", reason: null });
+          clearTimeout(rilidhjaRef.current);
+          rilidhjaRef.current = setTimeout(
+            () => loadRef.current?.(id, { autoplay: autoplay || wantPlayRef.current }),
+            Math.min(1000 * 2 ** (provaLidhjeRef.current - 1), PAUZA_MAX_MS)
+          );
+          return;
+        }
+
         setLoaded({ id, status: "unavailable", reason: result.reason });
         settledRef.current?.("unavailable");
         return;
       }
+
+      /* Lidhja erdhi: durimi i grumbulluar harrohet. */
+      provaLidhjeRef.current = 0;
 
       el.src = meKuadroTePare(result);
       el.load();
@@ -284,11 +348,19 @@ export function useTrackAudio(meditationId) {
     });
   }, []);
 
+  /* Ref-i mbushet pas render-it, jo gjatë tij: `react-hooks/purity` e ndal
+     shkrimin te një ref brenda trupit, dhe prova e radhës vjen gjithsesi më
+     vonë se efekti. */
+  useEffect(() => {
+    loadRef.current = load;
+  }, [load]);
+
   /* Lidhja kërkohet sapo ndryshon meditimi — jo në momentin e prekjes.
      Kështu, kur përdoruesi shtyp "Luaj", skedari është zakonisht gati, dhe
      te iOS prekja e tij mbetet brenda gjestit. */
   useEffect(() => {
     retriesRef.current = 0;
+    provaLidhjeRef.current = 0;
     resumeAtRef.current = 0;
     pozicioniRef.current = 0;
     load(meditationId);
@@ -425,6 +497,20 @@ export function useTrackAudio(meditationId) {
         }
         el.play().catch(() => {});
       } else if (ngecje >= NGECJE_RILIDHJE) {
+        /*
+         * ⚠️  ME EKRANIN E FIKUR, LIDHJA E RE NUK KËRKOHET.
+         *
+         *     Android-i ia pret rrjetin një aplikacioni në sfond. Një
+         *     `load()` atje dështon gati gjithmonë — dhe pikërisht ky
+         *     dështim e çonte meditimin te "Nuk u lidhëm me serverin" me
+         *     kohën te 0:00 (raportuar më 15 dhjetor 2026).
+         *
+         *     Shtytja e butë më lart mbetet, sepse ajo nuk e prek rrjetin.
+         *     Lidhja e re pret kthimin e ekranit ose të rrjetit, ku
+         *     `visibilitychange` dhe `online` e nisin vetë — me pozicionin
+         *     e ruajtur, jo nga fillimi.
+         */
+        if (typeof document !== "undefined" && document.hidden) return;
         ngecje = 0;
         resumeAtRef.current = tani || pozicioniRef.current || 0;
         load(meditationId, { autoplay: true });
@@ -450,12 +536,34 @@ export function useTrackAudio(meditationId) {
       if (readyRef.current && !el.error) return;
 
       retriesRef.current = 0;
+      provaLidhjeRef.current = 0;
       resumeAtRef.current = pozicioniRef.current || 0;
       load(meditationId, { autoplay: wantPlayRef.current });
     };
 
+    /*
+     * ⚠️  EDHE KTHIMI I EKRANIT, JO VETËM I RRJETIT.
+     *
+     *     Në sfond roja nuk kërkon lidhje të re — rrjeti atje është i
+     *     kufizuar dhe prova do të digjej kot. Pra dikush që e la meditimin
+     *     me ekranin e fikur dhe u kthye pas pak do të gjente një meditim të
+     *     heshtur, pa asgjë që ta zgjonte: ngjarja `online` nuk vjen, sepse
+     *     rrjeti nuk kishte rënë kurrë.
+     *
+     *     `visibilitychange` e mbulon pikërisht atë: sapo ekrani kthehet,
+     *     lidhja kërkohet sërish nga sekonda ku mbeti.
+     */
+    const neDukje = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      kthehet();
+    };
+
     window.addEventListener("online", kthehet);
-    return () => window.removeEventListener("online", kthehet);
+    document.addEventListener("visibilitychange", neDukje);
+    return () => {
+      window.removeEventListener("online", kthehet);
+      document.removeEventListener("visibilitychange", neDukje);
+    };
   }, [meditationId, load]);
 
   /**

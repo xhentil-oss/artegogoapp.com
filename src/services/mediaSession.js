@@ -61,12 +61,100 @@ export function setNowPlaying({ title, artist = "Arte Gogo", album, cover } = {}
   }
 }
 
+/**
+ * ═══════════════ KONTROLLET DHE GJENDJA ═══════════════
+ *
+ * ⚠️  METADATA E VETME NUK MJAFTON (15 DHJETOR 2026).
+ *
+ *     Deri sot këtu shkruhej vetëm titulli dhe kopertina. Pa `playbackState`
+ *     dhe pa asnjë `setActionHandler`, Android-i nuk e njeh dot sesionin si
+ *     luajtje të vërtetë: njoftimi del i gjymtë ose nuk del fare, butonat te
+ *     ekrani i kyçur nuk veprojnë, dhe sistemi e trajton aplikacionin si një
+ *     faqe të zakonshme — pra e fjet pa ngurrim kur fiket ekrani.
+ *
+ *     Me kontrollet e vendosura, meditimi bëhet media e njohur për sistemin.
+ *     Kjo nuk e zëvendëson një shërbim nativ në plan të parë, por e zvogëlon
+ *     ndjeshëm gjasën që procesi të vritet — dhe i jep njeriut Play/Pause pa
+ *     e shkyçur telefonin.
+ */
+
+/**
+ * Lidh butonat e ekranit të kyçur me motorin.
+ *
+ * Çdo veprim i padhënë hiqet shprehimisht: një `handler` i mbetur nga një
+ * meditim i mëparshëm do të vepronte mbi diçka që nuk luhet më.
+ *
+ * @param {Object} veprimet
+ * @returns {void}
+ */
+export function setHandlers(veprimet = {}) {
+  if (!mbeshtetet()) return;
+
+  const harta = {
+    play: veprimet.onPlay,
+    pause: veprimet.onPause,
+    seekbackward: veprimet.onSeekBackward,
+    seekforward: veprimet.onSeekForward,
+    previoustrack: veprimet.onPrevious,
+    nexttrack: veprimet.onNext,
+  };
+
+  for (const [emri, fn] of Object.entries(harta)) {
+    try {
+      navigator.mediaSession.setActionHandler(emri, fn ?? null);
+    } catch {
+      /* Veprim i pambështetur nga ky shfletues — kalohet pa bujë. */
+    }
+  }
+}
+
+/**
+ * "Po luan" apo "në pauzë" — ikona te njoftimi varet nga kjo.
+ *
+ * @param {boolean} playing
+ */
+export function setPlaybackState(playing) {
+  if (!mbeshtetet()) return;
+  try {
+    navigator.mediaSession.playbackState = playing ? "playing" : "paused";
+  } catch {
+    /* pa rëndësi */
+  }
+}
+
+/**
+ * Shiriti i përparimit te ekrani i kyçur.
+ *
+ * ⚠️  Vlerat e pavlefshme hidhen nga shfletuesi me përjashtim — prandaj
+ *     kontrollohen këtu: një `position` më i madh se `duration`, ose një
+ *     kohëzgjatje që ende nuk njihet, do të prishnin thirrjen.
+ */
+export function setPosition({ duration, position, rate = 1 } = {}) {
+  if (!mbeshtetet() || typeof navigator.mediaSession.setPositionState !== "function") return;
+  const gjate = Number(duration);
+  const ku = Number(position);
+  if (!Number.isFinite(gjate) || gjate <= 0) return;
+  try {
+    navigator.mediaSession.setPositionState({
+      duration: gjate,
+      position: Math.max(0, Math.min(Number.isFinite(ku) ? ku : 0, gjate)),
+      playbackRate: rate > 0 ? rate : 1,
+    });
+  } catch {
+    /* pa rëndësi */
+  }
+}
+
 /** Heq të dhënat — kur luajtja mbaron dhe asgjë nuk po dëgjohet më. */
 export function clearNowPlaying() {
   if (!mbeshtetet()) return;
   try {
     navigator.mediaSession.metadata = null;
+    navigator.mediaSession.playbackState = "none";
   } catch {
     /* pa rëndësi */
   }
+  /* Veprimet hiqen bashkë me të dhënat: përndryshe njoftimi i sistemit mbetet
+     me butona që i përkasin një meditimi të mbyllur. */
+  setHandlers({});
 }

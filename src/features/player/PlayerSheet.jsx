@@ -20,7 +20,12 @@ import { FLUID, padTop, padBottom } from "../../theme/responsive.js";
 import { fmt } from "../../lib/format.js";
 import { shareText } from "../../lib/share.js";
 import { REASON_TEXT } from "../../services/audio.js";
-import { setNowPlaying } from "../../services/mediaSession.js";
+import {
+  setHandlers,
+  setNowPlaying,
+  setPlaybackState,
+  setPosition,
+} from "../../services/mediaSession.js";
 import { intentMeta } from "../../domain/intent.js";
 import { breathStateAt, breathingFor } from "../../domain/breathing.js";
 import { usePlayer } from "../../store/PlayerContext.jsx";
@@ -120,6 +125,47 @@ export function PlayerSheet({ sequence }) {
     if (!titulli) return;
     setNowPlaying({ title: titulli, album: meta.label, cover: kopertina });
   }, [titulli, meta.label, kopertina]);
+
+  /*
+   * BUTONAT E EKRANIT TË KYÇUR.
+   *
+   * ⚠️  PA KËTO, ANDROID-I NUK E NJEH LUAJTJEN SI MEDIA.
+   *
+   *     Titulli e kopertina vetëm e zbukurojnë njoftimin; `setActionHandler`
+   *     dhe `playbackState` janë ato që i thonë sistemit se këtu po luhet
+   *     diçka. Pa to, njoftimi del i gjymtë dhe procesi fjetet pa ngurrim kur
+   *     fiket ekrani — shkaku i meditimeve që ndalonin në xhep (15 dhjetor
+   *     2026).
+   *
+   *     `toggle` përdoret për të dyja: motori e di vetë nëse duhet nisur apo
+   *     ndalur, dhe një `play` i dyfishtë nuk e prish atë.
+   */
+  const { toggle, seek, seekStep, goNext, goPrev, hasNext, hasPrev } = engine;
+  useEffect(() => {
+    setHandlers({
+      onPlay: toggle,
+      onPause: toggle,
+      onSeekBackward: () => seek(-seekStep),
+      onSeekForward: () => seek(seekStep),
+      onPrevious: hasPrev ? goPrev : null,
+      onNext: hasNext ? goNext : null,
+    });
+  }, [toggle, seek, seekStep, goNext, goPrev, hasNext, hasPrev]);
+
+  /* Ikona Play/Pause te njoftimi ndjek gjendjen e vërtetë të motorit. */
+  useEffect(() => {
+    setPlaybackState(engine.playing);
+  }, [engine.playing]);
+
+  /*
+   * Shiriti i përparimit te ekrani i kyçur.
+   *
+   * Thirret me kohën e hapit, jo të seancës: njeriu sheh aty pikërisht atë
+   * që tregon edhe fleta, dhe kërcimi ±15 lëviz të njëjtin shirit.
+   */
+  useEffect(() => {
+    setPosition({ duration: engine.blockSeconds, position: engine.blockElapsed });
+  }, [engine.blockSeconds, engine.blockElapsed]);
 
   /**
    * UDHËZUESI I FRYMËMARRJES — vetëm për meditimet që e kërkojnë.
