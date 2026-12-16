@@ -178,4 +178,6 @@ export const STORAGE_KEYS = {
    *     vetëm asaj.
    */
   pendingSessions: "pending-sessions",
+  /** A janë ngjitur te serveri fytyrat që rrinin vetëm te kjo pajisje? */
+  facesMigrated: "faces-migrated",
 };

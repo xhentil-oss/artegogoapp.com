@@ -786,6 +786,82 @@ router.put("/moods", async (req, res, next) => {
   }
 });
 
+/* ═══════════════ KARTELA ME FYTYRA ═══════════════ */
+
+/*
+ * Gjendja e ditës me pesë fytyra — tabela `face_moods` (migrimi 135).
+ *
+ * ⚠️  E NDARË NGA `moods`: ajo mban përgjigjen pas seancës. Shih migrimin.
+ *
+ * ⚠️  PA TABELËN, 503 — JO NJË LISTË BOSH.
+ *
+ *     Aplikacioni e trajton përgjigjen e serverit si të vërtetën dhe e
+ *     zëvendëson me të atë që mban pajisja. Një `[]` nga një API i ngarkuar
+ *     para se SQL-ja të ekzekutohej do t'i fshinte fytyrat e ruajtura te
+ *     telefoni. Me 503 ato mbeten aty ku janë derisa tabela të ekzistojë.
+ */
+const paTabele = (err) => err?.code === "ER_NO_SUCH_TABLE";
+
+router.get("/faces", async (req, res, next) => {
+  try {
+    const days = Math.min(365, Math.max(1, Number(req.query.days) || 30));
+    res.json(
+      await query(
+        `SELECT DATE_FORMAT(\`date\`, '%Y-%m-%d') AS \`date\`, score FROM face_moods
+          WHERE user_id = ? AND \`date\` >= DATE_SUB(CURDATE(), INTERVAL ${days} DAY)
+          ORDER BY \`date\` DESC`,
+        [req.userId]
+      )
+    );
+  } catch (err) {
+    if (paTabele(err)) return res.status(503).json({ error: "Tabela `face_moods` nuk ekziston ende." });
+    next(err);
+  }
+});
+
+router.put("/faces", async (req, res, next) => {
+  try {
+    const score = Number(req.body?.score);
+    if (!Number.isInteger(score) || score < 1 || score > 5) {
+      return res.status(400).json({ error: "`score` duhet 1–5." });
+    }
+
+    const tz = req.user.timezone || "Europe/Tirane";
+    const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+
+    /*
+     * Dita është e sotmja, përveç kur klienti sjell një ditë të shkuar.
+     *
+     * ⚠️  DERI SHTATË DITË PRAPA, KURRË NË TË ARDHMEN.
+     *
+     *     Ekziston për një rast të vetëm: fytyrat që rrinin vetëm te pajisja
+     *     para kësaj tabele duhet të ngjiten te serveri herën e parë, me ditën
+     *     e tyre. I njëjti afat si te seancat e vonuara.
+     */
+    let dita = today;
+    const kerkuar = req.body?.date;
+    if (typeof kerkuar === "string" && /^\d{4}-\d{2}-\d{2}$/.test(kerkuar) && kerkuar !== today) {
+      const diff = numriIDites(today) - numriIDites(kerkuar);
+      if (!Number.isFinite(diff) || diff < 0 || diff > 7) {
+        return res.status(422).json({ error: "Dita është jashtë afatit.", code: "date_out_of_range" });
+      }
+      dita = kerkuar;
+    }
+
+    const id = (await one("SELECT UUID() AS id")).id;
+    await query(
+      `INSERT INTO face_moods (id, user_id, \`date\`, score)
+       VALUES (?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE score = VALUES(score)`,
+      [id, req.userId, dita, score]
+    );
+    res.status(204).end();
+  } catch (err) {
+    if (paTabele(err)) return res.status(503).json({ error: "Tabela `face_moods` nuk ekziston ende." });
+    next(err);
+  }
+});
+
 /* ═══════════════ RRUGËTIMI I PROGRAMEVE ═══════════════ */
 
 router.get("/journey", async (req, res, next) => {

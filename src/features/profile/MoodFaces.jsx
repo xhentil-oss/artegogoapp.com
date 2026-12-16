@@ -19,8 +19,8 @@ const ngjyra = ngjyraSipas(FACE_MOODS);
  *     meditimit te `STORAGE_KEYS.moods`. Zgjedhja këtu nuk prek asgjë poshtë
  *     në faqe dhe nuk prek përgjigjen që jepet pas seancës.
  *
- *     Kjo hartë rri vetëm te pajisja: `services/userData` nuk ka përshtatës
- *     për këtë çelës, sepse serveri nuk ka ende ku ta mbajë.
+ *     Që më 16 dhjetor 2026 kjo hartë ruhet te serveri (`face_moods`,
+ *     migrimi 135), që të dalë njësoj te çdo pajisje dhe pas riinstalimit.
  */
 export function MoodFaces() {
   const [period, setPeriod] = useState("week");

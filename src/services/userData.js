@@ -95,6 +95,62 @@ const moods = {
   },
 };
 
+/* ─────────────── kartela me fytyra ─────────────── */
+
+/*
+ * Gjendja e ditës me pesë fytyra — `face_moods` te serveri (migrimi 135).
+ *
+ * ⚠️  DERI MË 16 DHJETOR 2026 RRINTE VETËM TE PAJISJA: nuk dilte te një
+ *     telefon tjetër dhe humbiste kur aplikacioni çinstalohej.
+ *
+ * ⚠️  NGJITJA E PARË, NJË HERË PËR PAJISJE.
+ *
+ *     Serveri fiton te çdo lexim. Herën e parë, kjo do t'i fshinte fytyrat e
+ *     ditëve të fundit që pajisja i mban e serveri ende jo. Ndaj ato dërgohen
+ *     përpara, me ditën e tyre, dhe vetëm pastaj lexohet lista. Shenja
+ *     `facesMigrated` vihet vetëm pasi serveri u përgjigj — një API pa
+ *     tabelën (503) e lë ngjitjen për herën tjetër.
+ */
+const VLERE_FYTYRE = (v) => Number.isInteger(v) && v >= 1 && v <= 5;
+
+const faces = {
+  async load() {
+    const lexo = async () => {
+      const rows = await api.get("/me/faces?days=365");
+      return Object.fromEntries((rows ?? []).map((row) => [row.date, Number(row.score)]));
+    };
+
+    let map = await lexo();
+    if (await storage.get(STORAGE_KEYS.facesMigrated, false)) return map;
+
+    const lokale = (await storage.get(STORAGE_KEYS.faces, {})) ?? {};
+    let derguar = 0;
+    for (const [dita, vlera] of Object.entries(lokale)) {
+      if (map[dita] != null || !VLERE_FYTYRE(vlera)) continue;
+      try {
+        await api.put("/me/faces", { score: vlera, date: dita });
+        derguar += 1;
+      } catch {
+        /* Ditë jashtë afatit, ose rrjet i prishur: nuk e ndal të tjerat. */
+      }
+    }
+    await storage.set(STORAGE_KEYS.facesMigrated, true);
+    if (derguar > 0) map = await lexo();
+    return map;
+  },
+
+  async write(prev, next) {
+    /* Vetëm zëri që ndryshoi. Dita nuk dërgohet: e vendos serveri, sipas
+       zonës kohore të përdoruesit — si te zakonet dhe gjendjet. */
+    const ndryshuar = Object.keys(next).filter(
+      (dita) => next[dita] !== prev[dita] && VLERE_FYTYRE(next[dita])
+    );
+    if (ndryshuar.length === 0) return;
+    const efundit = ndryshuar.sort()[ndryshuar.length - 1];
+    await api.put("/me/faces", { score: next[efundit] });
+  },
+};
+
 /* ─────────────── njoftim kur një seancë shkon te serveri ─────────────── */
 
 /*
@@ -466,6 +522,7 @@ const creations = {
 const REMOTE = {
   [STORAGE_KEYS.habits]: habits,
   [STORAGE_KEYS.moods]: moods,
+  [STORAGE_KEYS.faces]: faces,
   [STORAGE_KEYS.history]: history,
   [STORAGE_KEYS.favorites]: idListStore("favorites"),
   [STORAGE_KEYS.downloads]: idListStore("downloads"),
