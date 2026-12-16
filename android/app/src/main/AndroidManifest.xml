@@ -24,6 +24,16 @@
 
         </activity>
 
+        <!--
+          LUAJTJA NE SFOND. Pa kete sherbim, Android-i ia kufizon rrjetin
+          aplikacionit sapo fiket ekrani dhe meditimi hesht ne mes.
+          `mediaPlayback` eshte lloji qe Android 14+ kerkon per audio.
+        -->
+        <service
+            android:name=".PlaybackService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
+
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"
@@ -38,4 +48,9 @@
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Luajtja me ekran te fikur: shih PlaybackService. -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
+    <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 </manifest>

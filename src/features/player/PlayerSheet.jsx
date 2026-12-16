@@ -26,6 +26,12 @@ import {
   setPlaybackState,
   setPosition,
 } from "../../services/mediaSession.js";
+import {
+  degjoVeprimet,
+  ndalSfondin,
+  nisSfondin,
+  perditesoSfondin,
+} from "../../services/backgroundAudio.js";
 import { intentMeta } from "../../domain/intent.js";
 import { breathStateAt, breathingFor } from "../../domain/breathing.js";
 import { usePlayer } from "../../store/PlayerContext.jsx";
@@ -166,6 +172,72 @@ export function PlayerSheet({ sequence }) {
   useEffect(() => {
     setPosition({ duration: engine.blockSeconds, position: engine.blockElapsed });
   }, [engine.blockSeconds, engine.blockElapsed]);
+
+  /*
+   * SHËRBIMI NATIV I ANDROID-IT — zëri me ekranin e fikur.
+   *
+   * ⚠️  NISET TE LUAJTJA E PARË DHE RRI DERISA FLETA TË MBYLLET.
+   *
+   *     Nuk ndalet te pauza: Android 12+ nuk lejon që një shërbim në plan të
+   *     parë të niset nga sfondi, ndaj një "Luaj" nga ekrani i kyçur pas një
+   *     pauze do të gjente shërbimin të fikur dhe pa rrugë për ta ndezur.
+   *     Vetë shërbimi i liron kyçet pak pasi luajtja ndalet.
+   *
+   *     Te shfletuesi dhe te iOS-i këto thirrje nuk bëjnë asgjë — shih
+   *     `services/backgroundAudio.js`.
+   */
+  const sfondiRef = useRef({ nisur: false, pozicioni: 0, veprimet: null });
+  useEffect(() => {
+    sfondiRef.current.pozicioni = engine.blockElapsed;
+    sfondiRef.current.veprimet = {
+      toggle,
+      goNext,
+      goPrev,
+      seekTo: engine.seekTo,
+      playing: engine.playing,
+      hasNext,
+    };
+  });
+
+  /* Pozicioni dërgohet çdo dhjetë sekonda; mes tyre e llogarit vetë sistemi. */
+  const kovaEKohes = Math.floor(engine.blockElapsed / 10);
+  const poLuan = engine.playing;
+  const sekondatEHapit = engine.blockSeconds;
+  const etiketa = meta.label;
+  useEffect(() => {
+    const gjendja = {
+      title: titulli ?? "Ndiej",
+      subtitle: etiketa ?? "",
+      playing: poLuan,
+      position: sfondiRef.current.pozicioni,
+      duration: sekondatEHapit,
+      hasNext,
+      hasPrev,
+    };
+    if (!sfondiRef.current.nisur) {
+      if (!poLuan) return;
+      sfondiRef.current.nisur = true;
+      nisSfondin(gjendja);
+      return;
+    }
+    perditesoSfondin(gjendja);
+  }, [titulli, etiketa, poLuan, sekondatEHapit, hasNext, hasPrev, kovaEKohes]);
+
+  useEffect(() => {
+    const ndalDegjimin = degjoVeprimet(({ action, position }) => {
+      const v = sfondiRef.current.veprimet;
+      if (!v) return;
+      if (action === "play" && !v.playing) v.toggle();
+      else if (action === "pause" && v.playing) v.toggle();
+      else if (action === "next" && v.hasNext) v.goNext();
+      else if (action === "previous") v.goPrev();
+      else if (action === "seek" && Number.isFinite(position)) v.seekTo(position);
+    });
+    return () => {
+      ndalDegjimin();
+      ndalSfondin();
+    };
+  }, []);
 
   /**
    * UDHËZUESI I FRYMËMARRJES — vetëm për meditimet që e kërkojnë.

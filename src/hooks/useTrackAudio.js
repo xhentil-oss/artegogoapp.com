@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { fetchAudioUrl, REASON } from "../services/audio.js";
 import { readOffline } from "../services/offlineAudio.js";
+import { sfondiMbrohet } from "../services/backgroundAudio.js";
 
 /**
  * ═══════════════════════════════════════════════════════════════
@@ -83,6 +84,29 @@ const QETESI_PER_ZERIM = 5;
 const MAX_RILIDHJE = 20;
 const PAUZA_MAX_MS = 15000;
 
+/**
+ * HAPI TJETËR PËRGATITET PARA SE TË DUHET.
+ *
+ * ⚠️  16 DHJETOR 2026 — "hapi 2 nuk nisi derisa ndeza ekranin".
+ *
+ *     Kalimi mes dy hapave ishte një zinxhir pritjesh: `ended` → ndryshim
+ *     indeksi → render → kërkesë për lidhjen e nënshkruar → përgjigje → `src`
+ *     → `play()`. Në çastin kur hapi i parë mbaron, faqja nuk ka më media
+ *     aktive; me ekranin e fikur sistemi e ngrin, dhe kërkesa mbetet pezull.
+ *
+ *     Tani lidhja e hapit tjetër merret ndërsa luan i tanishmi. Kur vjen
+ *     `ended`, i njëjti element merr `src`-në e re dhe `play()` brenda vetë
+ *     dëgjuesit — pa asnjë pritje, pa asnjë kërkesë rrjeti në atë çast.
+ *
+ *     Lidhja vlen të paktën një orë; pas dyzet minutash merret e re, që një
+ *     pauzë e gjatë të mos e lërë hapin tjetër me një lidhje të skaduar.
+ */
+const FRESKIA_MS = 40 * 60 * 1000;
+/** Sa shpesh kontrollohet që përgatitja ekziston dhe është e freskët. */
+const PERGATITJA_MS = 30000;
+/** Sa gjatë vlen një dorëzim i bërë te `ended` derisa ta marrë `load`. */
+const DOREZIMI_MS = 5000;
+
 const IDLE = { id: null, status: "idle", reason: null };
 
 /**
@@ -107,8 +131,30 @@ const meKuadroTePare = (result) =>
     ? `${result.url}#t=0.1`
     : result.url;
 
-export function useTrackAudio(meditationId) {
+/** Liron një burim të përgatitur që nuk u përdor. */
+function hidhBurimin(burimi) {
+  if (!burimi) return;
+  if (burimi.result?.blob) URL.revokeObjectURL(burimi.result.url);
+  if (burimi.ngrohesi) {
+    burimi.ngrohesi.removeAttribute("src");
+    burimi.ngrohesi.load();
+  }
+}
+
+/**
+ * @param {string|null} meditationId meditimi që luhet
+ * @param {string|null} nextId meditimi që vjen pas tij te e njëjta seancë
+ */
+export function useTrackAudio(meditationId, nextId = null) {
   const elRef = useRef(null);
+  /** Hapi tjetër, i lexueshëm nga dëgjuesi i `ended`. */
+  const nextIdRef = useRef(nextId);
+  /** Burimi i përgatitur i hapit tjetër: `{ id, result, at, ngrohesi }`. */
+  const gatiRef = useRef(null);
+  /** Dorëzimi i bërë te `ended`, që `load` ta njohë: `{ id, result, at }`. */
+  const kalimRef = useRef(null);
+  /** E vërtetë vetëm gjatë thirrjes së dëgjuesit të `ended` pas një dorëzimi. */
+  const neDorezimRef = useRef(false);
   /** Përdoruesi shtypi "Luaj" para se lidhja të mbërrinte. */
   const wantPlayRef = useRef(false);
   /** A ka elementi një `src` të vlefshme — që `play` të mos varet nga render-i. */
@@ -209,7 +255,44 @@ export function useTrackAudio(meditationId) {
          nisej nga sekonda e fundit. */
       pozicioniRef.current = 0;
       resumeAtRef.current = 0;
-      endedRef.current?.();
+
+      /*
+       * ⚠️  DORËZIMI: HAPI TJETËR NIS KËTU, PA ASNJË PRITJE.
+       *
+       *     Gjithçka më poshtë është sinkrone me qëllim. Çdo `await` do ta
+       *     linte faqen pa media aktive për një çast — dhe me ekranin e fikur
+       *     ai çast nuk mbaron derisa njeriu ta prekë telefonin.
+       *
+       *     Motori njoftohet menjëherë pas, dhe e gjen elementin duke luajtur:
+       *     `reset` nuk e ndal (shih `neDorezimRef`), dhe `load` e njeh
+       *     burimin e vendosur në vend që të kërkojë një të ri.
+       */
+      const pas = nextIdRef.current;
+      const gati = gatiRef.current;
+      if (
+        pas &&
+        gati &&
+        gati.id === pas &&
+        endedRef.current &&
+        Date.now() - gati.at < FRESKIA_MS
+      ) {
+        gatiRef.current = null;
+        if (gati.ngrohesi) {
+          gati.ngrohesi.removeAttribute("src");
+          gati.ngrohesi.load();
+        }
+        el.src = meKuadroTePare(gati.result);
+        el.load();
+        el.play().catch(() => {});
+        kalimRef.current = { id: pas, result: gati.result, at: Date.now() };
+        neDorezimRef.current = true;
+      }
+
+      try {
+        endedRef.current?.();
+      } finally {
+        neDorezimRef.current = false;
+      }
     };
 
     el.addEventListener("timeupdate", onTime);
@@ -237,6 +320,9 @@ export function useTrackAudio(meditationId) {
         URL.revokeObjectURL(blobUrlRef.current);
         blobUrlRef.current = null;
       }
+      hidhBurimin(gatiRef.current);
+      gatiRef.current = null;
+      kalimRef.current = null;
     };
   }, []);
 
@@ -257,6 +343,9 @@ export function useTrackAudio(meditationId) {
     clearTimeout(rilidhjaRef.current);
     rilidhjaRef.current = null;
 
+    const kalimi = kalimRef.current;
+    kalimRef.current = null;
+
     /* Kopja e mëparshme lirohet para se të vijë e reja. */
     if (blobUrlRef.current) {
       URL.revokeObjectURL(blobUrlRef.current);
@@ -266,6 +355,51 @@ export function useTrackAudio(meditationId) {
     if (!id) return;
 
     /*
+     * ⚠️  BURIMI ËSHTË TASHMË TE ELEMENTI DHE PO LUAN.
+     *
+     *     Dëgjuesi i `ended` e vendosi dhe e nisi vetë (shih «DORËZIMI»). Një
+     *     `el.load()` këtu do ta ndalte e do ta kthente në zero — pra do ta
+     *     zhbënte pikërisht atë që kalimi i menjëhershëm fitoi.
+     *
+     *     Gjendja shkruhet në një mikro-detyrë, jo këtu: `load` thirret nga
+     *     trupi i një efekti, dhe aty `setState` shkakton render-e në kaskadë.
+     */
+    if (kalimi && kalimi.id === id && Date.now() - kalimi.at < DOREZIMI_MS) {
+      if (kalimi.result.blob) blobUrlRef.current = kalimi.result.url;
+      readyRef.current = true;
+      provaLidhjeRef.current = 0;
+      queueMicrotask(() => {
+        if (ticket !== requestRef.current) return;
+        const el = elRef.current;
+        if (!el) return;
+        /* Pas pastrimit të efektit, që e zeron: luajtja është e dëshiruar. */
+        wantPlayRef.current = true;
+        setDuration(Number.isFinite(el.duration) ? el.duration : 0);
+        setCurrentTime(el.currentTime || 0);
+        setLoaded({ id, status: "ready", reason: null });
+        settledRef.current?.("ready");
+      });
+      return;
+    }
+    /* Një dorëzim për një meditim tjetër nuk u përdor: burimi i tij lirohet. */
+    if (kalimi?.result?.blob) URL.revokeObjectURL(kalimi.result.url);
+
+    /*
+     * Burimi i përgatitur shërben edhe pa `ended` — p.sh. te shigjeta ⏭:
+     * lidhja është gati, ndaj nuk kërkohet një e dytë.
+     */
+    const gati = gatiRef.current;
+    const iPergatitur =
+      gati && gati.id === id && Date.now() - gati.at < FRESKIA_MS ? gati : null;
+    if (iPergatitur) {
+      gatiRef.current = null;
+      if (iPergatitur.ngrohesi) {
+        iPergatitur.ngrohesi.removeAttribute("src");
+        iPergatitur.ngrohesi.load();
+      }
+    }
+
+    /*
      * KOPJA E BRENDSHME E PARA.
      *
      * ⚠️  Rendi nuk është çështje shpejtësie — është i vetmi që punon pa
@@ -273,13 +407,21 @@ export function useTrackAudio(meditationId) {
      *     nënshkruar; pa rrjet ajo dështon, dhe një meditim i shkarkuar do të
      *     mbetej i padëgjueshëm pikërisht atëherë kur i duhet përdoruesit.
      */
-    const burimi = readOffline(id)
-      .then((kopja) => {
-        if (!kopja) return fetchAudioUrl(id);
-        blobUrlRef.current = kopja.url;
-        return { ok: true, url: kopja.url, kind: kopja.kind };
-      })
-      .catch(() => fetchAudioUrl(id));
+    const burimi = iPergatitur
+      ? Promise.resolve(iPergatitur.result).then((result) => {
+          if (result.blob) {
+            if (ticket === requestRef.current) blobUrlRef.current = result.url;
+            else URL.revokeObjectURL(result.url);
+          }
+          return result;
+        })
+      : readOffline(id)
+          .then((kopja) => {
+            if (!kopja) return fetchAudioUrl(id);
+            blobUrlRef.current = kopja.url;
+            return { ok: true, url: kopja.url, kind: kopja.kind };
+          })
+          .catch(() => fetchAudioUrl(id));
 
     burimi.then((result) => {
       /* Meditimi ndërroi ndërkohë, ose komponenti u shkëput. */
@@ -355,6 +497,71 @@ export function useTrackAudio(meditationId) {
     loadRef.current = load;
   }, [load]);
 
+  useEffect(() => {
+    nextIdRef.current = nextId;
+  }, [nextId]);
+
+  /*
+   * PËRGATITJA E HAPIT TJETËR — shih `FRESKIA_MS`.
+   *
+   * Nis vetëm pasi hapi i tanishëm është vendosur, që të mos i marrë rrjetin
+   * atij që duhet të dëgjohet tani. Kopja e brendshme ka përparësi, si te
+   * `load`: një seancë e shkarkuar kalon nga hapi në hap pa prekur rrjetin.
+   *
+   * ⚠️  EDHE TË DHËNAT, JO VETËM ADRESA. Një element i dytë, i heshtur, e
+   *     hap adresën me `preload`: shfletuesi fillon ta shkarkojë skedarin, dhe
+   *     kur elementi kryesor merr të njëjtën adresë e gjen fillimin gati.
+   *     Vetëm për zërin — një video e dytë në kujtesë do të ishte e rëndë.
+   */
+  const iVendosur = loaded.id === meditationId && loaded.status === "ready";
+  useEffect(() => {
+    if (!nextId || !iVendosur) return undefined;
+
+    let anuluar = false;
+    let nePune = false;
+
+    const pergatit = () => {
+      if (nePune) return;
+      const kemi = gatiRef.current;
+      if (kemi && kemi.id === nextId && Date.now() - kemi.at < FRESKIA_MS) return;
+
+      nePune = true;
+      readOffline(nextId)
+        .then((kopja) =>
+          kopja
+            ? { ok: true, url: kopja.url, kind: kopja.kind, blob: true }
+            : fetchAudioUrl(nextId)
+        )
+        .catch(() => fetchAudioUrl(nextId))
+        .then((result) => {
+          nePune = false;
+          if (anuluar || !result?.ok) {
+            if (result?.blob) URL.revokeObjectURL(result.url);
+            return;
+          }
+
+          let ngrohesi = null;
+          if (!result.blob && result.kind !== "video" && typeof Audio === "function") {
+            ngrohesi = new Audio();
+            ngrohesi.preload = "auto";
+            ngrohesi.src = result.url;
+          }
+
+          hidhBurimin(gatiRef.current);
+          gatiRef.current = { id: nextId, result, at: Date.now(), ngrohesi };
+        });
+    };
+
+    pergatit();
+    /* Riprovon kur rrjeti mungonte, dhe e rifreskon kur lidhja vjetrohet. */
+    const ora = setInterval(pergatit, PERGATITJA_MS);
+
+    return () => {
+      anuluar = true;
+      clearInterval(ora);
+    };
+  }, [nextId, iVendosur]);
+
   /* Lidhja kërkohet sapo ndryshon meditimi — jo në momentin e prekjes.
      Kështu, kur përdoruesi shtyp "Luaj", skedari është zakonisht gati, dhe
      te iOS prekja e tij mbetet brenda gjestit. */
@@ -392,6 +599,10 @@ export function useTrackAudio(meditationId) {
 
     const onError = () => {
       if (!meditationId || !readyRef.current) return;
+      /* Dorëzimi sapo ndodhi dhe render-i s'ka mbërritur ende: ky dëgjues
+         njeh ende meditimin e vjetër, dhe do të ringarkonte atë. Roja e
+         ngecjes e kap gabimin sapo hapi i ri të jetë vendosur. */
+      if (kalimRef.current && Date.now() - kalimRef.current.at < DOREZIMI_MS) return;
       if (retriesRef.current >= MAX_RETRIES) {
         readyRef.current = false;
         /*
@@ -510,7 +721,14 @@ export function useTrackAudio(meditationId) {
          *     `visibilitychange` dhe `online` e nisin vetë — me pozicionin
          *     e ruajtur, jo nga fillimi.
          */
-        if (typeof document !== "undefined" && document.hidden) return;
+        /*
+         * ⚠️  PËRVEÇSE KUR SHËRBIMI NATIV E MBAN RRJETIN HAPUR (16 dhjetor).
+         *
+         *     Me `PlaybackService` në punë, sfondi nuk është më i kufizuar:
+         *     lidhja e re merret edhe me ekranin e fikur, dhe meditimi
+         *     shërohet vetë, pa pritur që njeriu ta ndezë telefonin.
+         */
+        if (typeof document !== "undefined" && document.hidden && !sfondiMbrohet()) return;
         ngecje = 0;
         resumeAtRef.current = tani || pozicioniRef.current || 0;
         load(meditationId, { autoplay: true });
@@ -599,9 +817,15 @@ export function useTrackAudio(meditationId) {
 
   /** Rikthen kohën në zero dhe ndalon — për kalimin te hapi tjetër. */
   const reset = useCallback(() => {
-    wantPlayRef.current = false;
     pozicioniRef.current = 0;
     resumeAtRef.current = 0;
+    /* Hapi tjetër sapo u nis nga dëgjuesi i `ended`: ndalja këtu do ta
+       heshtte pikërisht atë që duhet të vazhdojë. */
+    if (neDorezimRef.current) {
+      setCurrentTime(0);
+      return;
+    }
+    wantPlayRef.current = false;
     const el = elRef.current;
     if (!el) return;
     el.pause();

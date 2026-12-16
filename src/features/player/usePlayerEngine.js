@@ -107,7 +107,12 @@ export function usePlayerEngine(sequence, onComplete, onLap = null) {
     onEnded: onFileEnded,
     onSettled: onFileSettled,
     attachVideo,
-  } = useTrackAudio(current?.id);
+    /*
+     * Hapi pasardhës i jepet që ta përgatisë paraprakisht: kur i tanishmi
+     * mbaron, tjetri nis brenda të njëjtit çast, pa pritur rrjetin. Shih
+     * «DORËZIMI» te `useTrackAudio`.
+     */
+  } = useTrackAudio(current?.id, sequence[index + 1]?.id ?? null);
 
   /* Hapi i tanishëm te një ref, që dëgjuesit e mëposhtëm të mbeten të
      qëndrueshëm — shih shënimin te `handleSettled`. */
