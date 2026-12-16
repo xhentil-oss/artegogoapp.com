@@ -170,4 +170,12 @@ export const STORAGE_KEYS = {
    * dukeshin si zero.
    */
   rewards: "rewards",
+  /**
+   * Seancat e mbaruara që nuk arritën te serveri — shih `sessionOutbox.js`.
+   *
+   * ⚠️  NUK FSHIHET TE DALJA NGA LLOGARIA. Ekziston pikërisht për rastin kur
+   *     pajisja nxirret; secila seancë mban llogarinë e vet dhe i dërgohet
+   *     vetëm asaj.
+   */
+  pendingSessions: "pending-sessions",
 };

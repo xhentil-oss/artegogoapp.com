@@ -75,11 +75,53 @@ router.get("/sessions", async (req, res, next) => {
 });
 
 /**
+ * Sa vonë pranohet një seancë e dëgjuar më parë.
+ *
+ * ⚠️  SHTATË DITË, DHE JO PA KUFI.
+ *
+ *     Një seancë që mbaron ndërsa pajisja nuk e arrin dot serverin — pa
+ *     rrjet, ose e nxjerrë nga llogaria sepse u hy diku tjetër — ruhet te
+ *     telefoni dhe dërgohet pas hyrjes së radhës. Ajo duhet të bjerë te dita
+ *     kur u dëgjua, jo te dita kur mbërriti: përndryshe meditimi i së hënës,
+ *     i dërguar të mërkurën, do ta linte të hënën bosh dhe vargun të këputur.
+ *
+ *     Por një çast i dhënë nga klienti është edhe një derë: pa kufi, kushdo
+ *     do të shkruante seanca për çdo ditë të vitit dhe do të ndërtonte një
+ *     varg që s'e ka jetuar. Shtatë ditë mjaftojnë për një fundjavë pa rrjet
+ *     dhe e mbajnë abuzimin te një javë.
+ */
+const VONESA_MAX_MS = 7 * 24 * 60 * 60 * 1000;
+/* Ora e telefonit mund të jetë pak përpara asaj të serverit. */
+const PERPARA_MAX_MS = 5 * 60 * 1000;
+
+/**
+ * Çasti i dëgjimit siç e dha klienti.
+ *
+ * @returns {{ sekonda: number }|{ gabim: string }|null} `null` kur nuk u dha
+ */
+function castiIDegjimit(vlera) {
+  if (vlera === null || vlera === undefined || vlera === "") return null;
+  const ms = typeof vlera === "string" ? Date.parse(vlera) : NaN;
+  if (!Number.isFinite(ms)) return { gabim: "invalid" };
+
+  const tani = Date.now();
+  if (ms > tani + PERPARA_MAX_MS) return { gabim: "future" };
+  if (ms < tani - VONESA_MAX_MS) return { gabim: "too_old" };
+
+  /* Sekonda të plota: `DATETIME` nuk mban thyesa, dhe krahasimi i dërgimit
+     të dyfishtë më poshtë duhet të gjejë saktësisht atë që u shkrua. */
+  return { sekonda: Math.floor(Math.min(ms, tani) / 1000) };
+}
+
+/**
  * Regjistron një seancë të dëgjuar.
  *
  * `local_date` llogaritet KËTU nga zona kohore e përdoruesit, jo merret nga
  * klienti: një telefon me orë të gabuar — ose një kërkesë e ndërtuar me dorë —
  * do të mund të shpikte ditë dhe të fryhte streak-un.
+ *
+ * `listened_at` pranohet vetëm brenda kufijve të `castiIDegjimit`, dhe dita
+ * nxirret prej tij këtu — klienti jep një çast, kurrë një datë.
  */
 router.post("/sessions", async (req, res, next) => {
   try {
@@ -94,14 +136,56 @@ router.post("/sessions", async (req, res, next) => {
       mood_before = null,
       mood_after = null,
       mood_label = null,
+      listened_at = null,
     } = req.body ?? {};
 
     if (!Number.isInteger(duration_sec) || duration_sec < 0) {
       return res.status(400).json({ error: "`duration_sec` duhet numër jo-negativ." });
     }
 
+    const casti = castiIDegjimit(listened_at);
+    if (casti?.gabim) {
+      /* 422, jo 400: klienti e dallon dhe e heq nga radha, në vend që ta
+         ridërgojë përgjithmonë një seancë që nuk do të pranohet kurrë. */
+      return res.status(422).json({
+        error: "Seanca është jashtë afatit në të cilin mund të regjistrohet.",
+        code: casti.gabim === "too_old" ? "session_too_old" : "session_time_invalid",
+      });
+    }
+
     const tz = req.user.timezone || "Europe/Tirane";
-    const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+    const kur = casti ? new Date(casti.sekonda * 1000) : new Date();
+    const localDate = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(kur);
+
+    /*
+     * ⚠️  E NJËJTA SEANCË NUK SHKRUHET DY HERË.
+     *
+     *     Radha e telefonit e ridërgon një seancë kur nuk mori përgjigje — por
+     *     "pa përgjigje" nuk do të thotë "pa shkrim": kërkesa mund të ketë
+     *     mbërritur dhe vetëm kthimi të ketë humbur. Çasti i dëgjimit është i
+     *     njëjtë te të dy dërgimet, ndaj shërben si shenjë njohjeje.
+     *
+     *     `FROM_UNIXTIME`, jo një `Date` i lidhur: pool-i i shkruan datat në
+     *     UTC, kurse `CURRENT_TIMESTAMP` i kolonës ndjek orën e serverit. Kështu
+     *     të dyja rrugët flasin të njëjtën orë.
+     */
+    if (casti) {
+      const ekziston = await one(
+        `SELECT id, DATE_FORMAT(local_date, '%Y-%m-%d') AS local_date
+           FROM meditation_sessions
+          WHERE user_id = ? AND listened_at = FROM_UNIXTIME(?) AND meditation_id <=> ?
+          LIMIT 1`,
+        [req.userId, casti.sekonda, meditation_id]
+      );
+      if (ekziston) {
+        return res.status(200).json({
+          id: ekziston.id,
+          local_date: ekziston.local_date,
+          streak: await gjendjaEVargut(req.userId, tz),
+          duplicate: true,
+        });
+      }
+    }
 
     const id = (await one("SELECT UUID() AS id")).id;
     const fjala = (await kaEtiketen()) ? etiketa(mood_label) : undefined;
@@ -109,15 +193,18 @@ router.post("/sessions", async (req, res, next) => {
       `INSERT INTO meditation_sessions
          (id, user_id, meditation_id, sound_id, program_id, program_day,
           duration_sec, completed, source, mood_before, mood_after,
-          ${fjala === undefined ? "" : "mood_label,"} local_date)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${fjala === undefined ? "" : "?,"} ?)`,
+          ${fjala === undefined ? "" : "mood_label,"} local_date
+          ${casti ? ", listened_at" : ""})
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${fjala === undefined ? "" : "?,"} ?
+               ${casti ? ", FROM_UNIXTIME(?)" : ""})`,
       [id, req.userId, meditation_id, sound_id, program_id, program_day,
        duration_sec, completed ? 1 : 0, source, mood_before, mood_after,
-       ...(fjala === undefined ? [] : [fjala]), localDate]
+       ...(fjala === undefined ? [] : [fjala]), localDate,
+       ...(casti ? [casti.sekonda] : [])]
     );
 
-    /* Streak-u dhe medaljet i përditëson trigger-i; kthehen sa të rifreskuara. */
-    const streak = await one("SELECT * FROM streaks WHERE user_id = ?", [req.userId]);
+    const streak = await gjendjaEVargut(req.userId, tz);
+    await pasqyroVargun(req.userId, streak);
     res.status(201).json({ id, local_date: localDate, streak });
   } catch (err) {
     next(err);
@@ -163,63 +250,171 @@ router.put("/sessions/:id/mood", async (req, res, next) => {
 
 /* ═══════════════ STREAK DHE MEDALJE ═══════════════ */
 
-/**
- * A është ende i gjallë vargu që mbyllet te `lastDate`?
+/*
+ * ⚠️  TË DYJA LLOGARITEN NGA HISTORIKU I SEANCAVE, NË ÇDO LEXIM (16 dhjetor 2026).
  *
- * Sot ose dje: dita e sotme mund të jetë ende pa u medituar, ndaj streak-u
- * nuk këputet në mesnatë — këputet kur kalon një ditë e tërë pa meditim.
- * I njëjti rregull si te `src/domain/medals.js` (`currentStreak`), që
- * llogaritja lokale dhe ajo e serverit të mos tregojnë dy numra të ndryshëm.
+ *     Deri atë ditë i mbanin dy trigger-a: njëri e rriste `streaks.current_streak`
+ *     kur shkruhej një seancë, tjetri jepte një medalje kur ai numër kalonte një
+ *     shumëfish. Pra numri ishte një GJENDJE e ruajtur, jo një përfundim — dhe
+ *     një gjendje e ruajtur gabon sapo diçka nuk shkon sipas radhës:
+ *
+ *       · klienti raportoi një llogari me 7 seanca te serveri, tri ditë rresht,
+ *         dhe varg 0 pa asnjë medalje;
+ *       · një seancë që mbërrin me vonesë (shih `castiIDegjimit`) e gjente
+ *         trigger-in me datë më të re se e saja, dhe ai e kthente vargun te 1;
+ *       · trigger-at mund të mungojnë fare te një databazë e importuar pa ta,
+ *         dhe asgjë nuk e tregon.
+ *
+ *     Seancat janë e vetmja e vërtetë. Ditët me të paktën një seancë të kryer
+ *     ndahen në vargje ditësh rresht; vargu i fundit është i tanishmi, më i
+ *     gjati është rekordi, dhe çdo varg jep medaljet e veta. Asnjë pajisje,
+ *     asnjë hyrje dhe asnjë radhë mbërritjeje nuk hyn në llogari.
+ *
+ *     I NJËJTI RREGULL SI TE `src/domain/medals.js` — bronz çdo 3 ditë, argjend
+ *     çdo 7, ar çdo 21, brenda secilit varg. Nëse njëra anë ndryshon, ekrani pa
+ *     rrjet dhe ai me rrjet do të tregojnë dy numra.
+ *
+ *     Tabelat `streaks` dhe `medals` mbeten, por nuk lexohen më këtu.
+ *     `pasqyroVargun` e mban `streaks` të përditësuar për panelin e admin-it.
  */
-function streakAlive(lastDate, todayKey) {
-  if (!lastDate) return false;
-  const last = String(lastDate).slice(0, 10);
-  const yesterday = new Date(`${todayKey}T00:00:00Z`);
-  yesterday.setUTCDate(yesterday.getUTCDate() - 1);
-  return last === todayKey || last === yesterday.toISOString().slice(0, 10);
+
+const DITE_MS = 86400000;
+const numriIDites = (celesi) => Math.round(Date.parse(`${celesi}T00:00:00Z`) / DITE_MS);
+const celesiIDites = (numri) => new Date(numri * DITE_MS).toISOString().slice(0, 10);
+
+const MEDALJET = [
+  { lloji: "bronze", cdo: 3 },
+  { lloji: "silver", cdo: 7 },
+  { lloji: "gold", cdo: 21 },
+];
+
+/** Ditët me të paktën një seancë të kryer, me totalet e tyre. */
+async function ditetEMeditimit(userId) {
+  /* `DATE_FORMAT`, që dita të vijë si tekst dhe të mos kalojë nga asnjë
+     përkthim zone kohore. */
+  const rows = await query(
+    `SELECT DATE_FORMAT(local_date, '%Y-%m-%d') AS dita,
+            COUNT(*) AS seanca, COALESCE(SUM(duration_sec), 0) AS sekonda
+       FROM meditation_sessions
+      WHERE user_id = ? AND completed = 1
+      GROUP BY local_date
+      ORDER BY local_date`,
+    [userId]
+  );
+  return rows.map((r) => ({
+    dita: r.dita,
+    numri: numriIDites(r.dita),
+    seanca: Number(r.seanca) || 0,
+    sekonda: Number(r.sekonda) || 0,
+  }));
+}
+
+/** Vargjet e ditëve rresht, nga më i vjetri. */
+function vargjet(ditet) {
+  const dalin = [];
+  for (const { numri } of ditet) {
+    const fundit = dalin[dalin.length - 1];
+    if (fundit && numri === fundit.fund + 1) {
+      fundit.fund = numri;
+      fundit.gjatesia += 1;
+    } else if (!fundit || numri > fundit.fund) {
+      dalin.push({ nisje: numri, fund: numri, gjatesia: 1 });
+    }
+  }
+  return dalin;
+}
+
+const sotPer = (tz) => new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
+
+/**
+ * Gjendja e vargut, në formën që kishte rreshti i `streaks`.
+ *
+ * Vargu quhet i gjallë nëse mbyllet sot ose dje: dita e sotme mund të jetë
+ * ende pa u medituar, ndaj nuk këputet në mesnatë — këputet kur kalon një
+ * ditë e tërë pa meditim.
+ */
+async function gjendjaEVargut(userId, tz) {
+  const ditet = await ditetEMeditimit(userId);
+  const runs = vargjet(ditet);
+  const fundit = runs[runs.length - 1] ?? null;
+  const sot = numriIDites(sotPer(tz));
+  const gjalle = Boolean(fundit) && (fundit.fund === sot || fundit.fund === sot - 1);
+  const sekonda = ditet.reduce((s, d) => s + d.sekonda, 0);
+
+  return {
+    user_id: userId,
+    current_streak: gjalle ? fundit.gjatesia : 0,
+    best_streak: runs.reduce((m, r) => Math.max(m, r.gjatesia), 0),
+    last_meditation_date: fundit ? celesiIDites(fundit.fund) : null,
+    current_streak_started_on: gjalle ? celesiIDites(fundit.nisje) : null,
+    total_sessions: ditet.reduce((s, d) => s + d.seanca, 0),
+    total_seconds: sekonda,
+    total_minutes: Math.floor(sekonda / 60),
+  };
 }
 
 /**
- * Streak-u i tanishëm.
+ * Kopjon gjendjen e llogaritur te `streaks`.
  *
- * ⚠️  `current_streak` te databaza është vlerë E NGRIRË: e shkruan trigger-i
- *     `trg_session_streak` kur ruhet një seancë, dhe asgjë nuk e prek kur
- *     ditët kalojnë pa meditim — nuk ka trigger që niset nga kalimi i kohës.
- *     Pra rreshti mbetet "2" edhe javë pasi përdoruesi ka ndaluar, dhe profili
- *     tregonte përgjithmonë "2 ditë rresht" pa u medituar asnjë ditë.
- *
- *     Vjetrimi llogaritet KËTU, në lexim, jo me një `UPDATE` të natës: një
- *     cron do të duhej ta dinte mesnatën e secilit përdorues në zonën e vet
- *     kohore, ndërsa `last_meditation_date` e mban të vërtetën vetë. Rreshti
- *     nuk preket: `best_streak` dhe medaljet mbeten, dhe trigger-i e rinis
- *     vargun nga 1 sapo vjen seanca e radhës.
+ * Paneli i admin-it e lexon atë tabelë për listën e përdoruesve. Dështimi nuk
+ * e ndal seancën: tabela është pasqyrë, jo burim.
  */
+async function pasqyroVargun(userId, g) {
+  try {
+    await query(
+      `INSERT INTO streaks (user_id, current_streak, best_streak, current_streak_started_on,
+                            last_meditation_date, total_sessions, total_seconds)
+       VALUES (?, ?, ?, ?, ?, ?, ?)
+       ON DUPLICATE KEY UPDATE
+         current_streak = VALUES(current_streak),
+         best_streak = VALUES(best_streak),
+         current_streak_started_on = VALUES(current_streak_started_on),
+         last_meditation_date = VALUES(last_meditation_date),
+         total_sessions = VALUES(total_sessions),
+         total_seconds = VALUES(total_seconds)`,
+      [userId, g.current_streak, g.best_streak, g.current_streak_started_on,
+       g.last_meditation_date, g.total_sessions, g.total_seconds]
+    );
+  } catch (err) {
+    console.warn("[me] pasqyra e vargut nuk u shkrua:", err?.message);
+  }
+}
+
 router.get("/streak", async (req, res, next) => {
   try {
-    const row = await one("SELECT * FROM streaks WHERE user_id = ?", [req.userId]);
-    if (!row) return res.json(null);
-
-    const tz = req.user.timezone || "Europe/Tirane";
-    const today = new Intl.DateTimeFormat("en-CA", { timeZone: tz }).format(new Date());
-
-    res.json({
-      ...row,
-      current_streak: streakAlive(row.last_meditation_date, today) ? row.current_streak : 0,
-    });
+    res.json(await gjendjaEVargut(req.userId, req.user.timezone || "Europe/Tirane"));
   } catch (err) {
     next(err);
   }
 });
 
+/**
+ * Medaljet, një rresht për secilën — më e reja e para.
+ *
+ * Ato të një vargu të këputur MBETEN: çdo varg i historikut i jep të vetat,
+ * dhe historiku nuk fshihet.
+ */
 router.get("/medals", async (req, res, next) => {
   try {
-    res.json(
-      await query(
-        `SELECT medal_type, reason, streak_day, earned_at
-           FROM medals WHERE user_id = ? ORDER BY earned_at DESC`,
-        [req.userId]
-      )
-    );
+    const runs = vargjet(await ditetEMeditimit(req.userId));
+    const lista = [];
+
+    for (const run of runs) {
+      for (let dita = 1; dita <= run.gjatesia; dita += 1) {
+        for (const { lloji, cdo } of MEDALJET) {
+          if (dita % cdo !== 0) continue;
+          lista.push({
+            medal_type: lloji,
+            reason: `${dita} ditë rresht`,
+            streak_day: dita,
+            earned_at: celesiIDites(run.nisje + dita - 1),
+          });
+        }
+      }
+    }
+
+    lista.sort((a, b) => (a.earned_at < b.earned_at ? 1 : a.earned_at > b.earned_at ? -1 : 0));
+    res.json(lista);
   } catch (err) {
     next(err);
   }

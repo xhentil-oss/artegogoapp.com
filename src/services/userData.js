@@ -1,5 +1,5 @@
 import { api, hasToken } from "./api.js";
-import { STORAGE_KEYS } from "./storage.js";
+import { storage, STORAGE_KEYS } from "./storage.js";
 import { findMeditation } from "./contentRepository.js";
 import { postFromServer } from "./catalog.js";
 import { isDatabaseId } from "../lib/ids.js";
@@ -7,6 +7,7 @@ import { sessionMoodValue } from "../data/tracking.js";
 /* Etiketa e ditës mbahet te një vend i vetëm: dy kopje devijojnë, dhe grafiku
    do të tregonte "31 Gsh" ndërsa historiku "Sot" për të njëjtën ditë. */
 import { dayLabel } from "../domain/history.js";
+import { dergoRadhen, iaVlenSerish, radhit } from "./sessionOutbox.js";
 
 /**
  * ═══════════════════════════════════════════════════════════════
@@ -119,10 +120,38 @@ const announceSession = () => {
   }
 };
 
+/**
+ * Dërgon seancat që prisnin, dhe njofton nëse ndonjë mbërriti.
+ *
+ * Thirret para çdo leximi të historikut, dhe sa herë pajisja rifiton rrugën
+ * (rrjeti kthehet, ekrani ndizet).
+ *
+ * @returns {Promise<number>} sa u shkruan
+ */
+export async function flushPendingSessions() {
+  const derguar = await dergoRadhen().catch(() => 0);
+  if (derguar > 0) announceSession();
+  return derguar;
+}
+
 /* ─────────────── historiku i seancave ─────────────── */
+
+/** Dita sipas UTC-së — çelësi me të cilin `ProgressContext` i shkruan seancat. */
+const todayUtc = () => new Date().toISOString().slice(0, 10);
 
 const history = {
   async load() {
+    /*
+     * ⚠️  RADHA PARA LEXIMIT, DHE RENDI KA RËNDËSI.
+     *
+     *     Serveri fiton: lista që kthehet më poshtë zëvendëson atë të pajisjes.
+     *     Një seancë që pret te radha nuk është ende atje, ndaj leximi do ta
+     *     fshinte nga ekrani — dhe pas hyrjes njeriu do të shihte pikërisht
+     *     meditimin e sapombaruar të zhdukur. E dërguar e para, ajo vjen
+     *     brenda vetë listës.
+     */
+    await flushPendingSessions();
+
     const rows = await api.get("/me/sessions?limit=200");
     const today = todayLocal();
     const map = {};
@@ -156,7 +185,29 @@ const history = {
    */
   async write(prev, next) {
     const today = todayLocal();
-    const fresh = (next[today] ?? []).filter((entry) => !entry.id && !entry.sent);
+    const utc = todayUtc();
+
+    /*
+     * ⚠️  KËRKOHEN TE TË GJITHA DITËT, JO VETËM TE E SOTMJA LOKALE.
+     *
+     *     `ProgressContext` e shkruan seancën nën ditën UTC, kurse këtu
+     *     kërkohej vetëm nën ditën lokale. Në Tiranë të dyja ndahen pas
+     *     mesnatës — një orë në dimër, dy në verë — dhe çdo meditim i bërë në
+     *     atë dritare nuk gjendej, pra nuk dërgohej kurrë.
+     *
+     *     Një zë i ditëve të tjera dërgohet vetëm kur mban çastin e vet
+     *     (`at`): pa të, serveri do ta shkruante te dita e sotme.
+     */
+    const fresh = Object.entries(next).flatMap(([dita, zerat]) =>
+      (zerat ?? []).filter(
+        (entry) => !entry.id && !entry.sent && (entry.at || dita === today || dita === utc)
+      )
+    );
+
+    /* E lexuar PARA dërgimit: një 401 e fshin llogarinë nga pajisja, dhe
+       pas tij nuk do të dihej më kujt i takon seanca. */
+    const llogaria = fresh.length > 0 ? await storage.get(STORAGE_KEYS.account, null) : null;
+    let gabimi = null;
 
     for (const entry of fresh) {
       /* Shënohet para dërgimit: nëse dy shkrime ndodhin njëri pas tjetrit,
@@ -165,7 +216,8 @@ const history = {
       /* Etiketa shkon bashkë me seancën kur ekziston; përndryshe e dërgon
          `etiketo()` më poshtë, sapo njeriu të zgjedhë. */
       entry.moodSent = Boolean(entry.mood);
-      const saved = await api.post("/me/sessions", {
+
+      const payload = {
         meditation_id: entry.meditationId ?? null,
         duration_sec: Math.round((entry.min ?? 0) * 60),
         completed: true,
@@ -178,20 +230,41 @@ const history = {
          *     ("i/e qetë"), dhe shpëtonte vetëm sepse seanca gati gjithmonë
          *     shkonte te serveri PËRPARA se njeriu të shtypte gjendjen. Kur
          *     radha ndryshonte — internet i ngadaltë, shtypje e shpejtë —
-         *     MySQL-ja e hidhte posët tërë seancën, me gjithë minutat dhe
+         *     MySQL-ja e hidhte poshtë tërë seancën, me gjithë minutat dhe
          *     ditën e streak-ut.
          */
         mood_after: sessionMoodValue(entry.mood) ?? null,
         mood_label: entry.mood ?? null,
-      });
-      entry.id = saved?.id ?? null;
+        /* Çasti i dëgjimit: me të, një seancë e dërguar me vonesë bie te
+           dita e vet, dhe një dërgim i dyfishtë njihet nga serveri. */
+        listened_at: entry.at ?? new Date().toISOString(),
+      };
+
+      try {
+        const saved = await api.post("/me/sessions", payload);
+        entry.id = saved?.id ?? null;
+      } catch (err) {
+        /*
+         * ⚠️  DËSHTIMI NUK E HUMBET MË SEANCËN.
+         *
+         *     Më parë zëri mbetej i shënuar `sent` pa `id`: nuk provohej më, dhe
+         *     leximi i radhës nga serveri e fshinte. Tani shkon te radha dhe
+         *     niset sapo të ketë sërish hyrje dhe rrjet.
+         */
+        if (iaVlenSerish(err)) await radhit(payload, llogaria?.id ?? null);
+        gabimi = err;
+      }
     }
 
-    await etiketo(next[today] ?? []);
+    await etiketo([...(next[today] ?? []), ...(utc !== today ? next[utc] ?? [] : [])]);
 
     /* Vetëm kur diçka u dërgua vërtet — përndryshe çdo etiketë gjendjeje do
        të shkaktonte një rileximi të panevojshëm të shpërblimeve. */
-    if (fresh.length > 0) announceSession();
+    if (fresh.some((entry) => entry.id)) announceSession();
+
+    /* I njëjti sinjal si më parë për `usePersistentMap`: ekrani e di që
+       diçka nuk arriti, edhe pse tani nuk ka humbur. */
+    if (gabimi) throw gabimi;
   },
 };
 

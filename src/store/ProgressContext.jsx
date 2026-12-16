@@ -10,7 +10,7 @@ import { countOn, dayNumber, practiceDays, isRhythmKey, rhythmKey, stepsOn } fro
 import { dailySeries } from "../domain/history.js";
 import { onTokenChange } from "../services/api.js";
 import { fetchRewards } from "../services/rewards.js";
-import { onSessionSaved } from "../services/userData.js";
+import { flushPendingSessions, onSessionSaved } from "../services/userData.js";
 
 /**
  * Progresi i përdoruesit: historiku i seancave, zakonet, gjendja emocionale.
@@ -69,6 +69,9 @@ export function ProgressProvider({ children }) {
         intent: first?.intent ?? "calm",
         meditationId: isDatabaseId(first?.id) ? first.id : null,
         title: first?.title ?? null,
+        /* Çasti i mbarimit. Nëse seanca nuk arrin dot te serveri tani, ky
+           është ai që e vendos te dita e saktë kur të dërgohet më vonë. */
+        at: new Date().toISOString(),
       };
       sessions.update((prev) => ({ ...prev, [today]: [...(prev[today] ?? []), entry] }));
     },
@@ -264,10 +267,27 @@ export function ProgressProvider({ children }) {
       load();
     });
 
+    /*
+     * Seancat që prisnin nisen sapo pajisja rifiton rrugën.
+     *
+     * Pas hyrjes i dërgon vetë leximi i historikut; këtu mbulohen dy rastet
+     * ku nuk ka hyrje të re — rrjeti u kthye, ose aplikacioni u rihap nga
+     * sfondi. Kur ndonjë mbërrin, `onSessionSaved` i rilexon shpërblimet.
+     */
+    const provoRadhen = () => {
+      if (typeof document !== "undefined" && document.hidden) return;
+      flushPendingSessions();
+    };
+    provoRadhen();
+    window.addEventListener("online", provoRadhen);
+    document.addEventListener("visibilitychange", provoRadhen);
+
     return () => {
       cancelled = true;
       stopSession();
       stopToken();
+      window.removeEventListener("online", provoRadhen);
+      document.removeEventListener("visibilitychange", provoRadhen);
     };
   }, [today]);
 
